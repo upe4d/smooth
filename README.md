@@ -1,3 +1,16 @@
+# Smooth · Creative Relab
+
+Русскоязычный форк [Smooth от fursonek](https://github.com/fursonek/smooth) с двумя доработками для повседневной работы:
+
+- Флаг активной раскладки между батареей и датой: Россия, США, Великобритания; для других языков буквенный код. Название языка доступно при наведении и экранному диктору.
+- Перенос программ из списка «…» на панель и команда правой кнопки **«Показывать первым на панели»**. Предыдущие закреплённые программы сохраняются и сдвигаются вправо. Выбранный порядок закреплённых программ сохраняется в обычных настройках Smooth.
+
+Это самостоятельная экспериментальная сборка сообщества на базе 0.6.0. Авторы исходного Smooth не отвечают за наши изменения. Готовый публичный EXE здесь пока не опубликован; инструкции сборки находятся ниже. Профиль настроек совместим с 0.6.0.
+
+[Отличия, проверки и дальнейшие идеи](docs/CREATIVE_RELAB.md) · [Исходный проект](https://github.com/fursonek/smooth)
+
+---
+
 <p align="center"><img src="docs/images/banner.webp" width="100%" alt="The bar over three wallpapers: its glass takes their colours while the pill shows music, a message and the volume"></p>
 <h1 align="center">Smooth</h1>
 <p align="center">A shell for Windows 11: a floating bar of glass islands, and one pill that grows into whatever you need.</p>
