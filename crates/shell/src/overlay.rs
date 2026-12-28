@@ -366,6 +366,7 @@ impl Overlay {
                         None if r.w <= s.rect.w && r.h <= s.rect.h => motion.retreat(),
                         _ => motion.panel(),
                     };
+                    s.sync_bar(&cx, &self.style, &what)?;
                     s.update(&cx, &what, *r, dirty, spring)?;
                     if opens || held {
                         s.glass.lift(0.0, motion.feedback())?;

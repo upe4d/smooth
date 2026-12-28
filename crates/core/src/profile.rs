@@ -226,6 +226,8 @@ mod tests {
         let p = d.0.join("config.toml");
         let mut c =
             Config::parse("[bar]\norder=['apps','clipboard','pill','status']\nkeyboard_indicator='text'\nshow_greeting=false\npins=['a','b']\nstart_pins=['a','b','c']\n[relab]\nlayout_search=false");
+        c.relab.appearance.target(None).transparency = Some(100);
+        c.relab.appearance.target(Some(crate::config::Island::Status)).colors.insert("clock".into(), 0x123456);
         let start = c.bar.start_pins.as_mut().unwrap();
         assert!(start.group(&Tile::App("b".into()), &Tile::App("a".into()), "Tools"));
         c.relab.pins_by_desktop.insert("office".into(), vec!["c".into()]);

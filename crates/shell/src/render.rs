@@ -40,6 +40,13 @@ pub fn run(args: &[String]) -> Result<()> {
         gfx.shared.set_locale(smooth_core::i18n::tag());
         let scale: f32 = val("scale").and_then(|s| s.parse().ok()).unwrap_or(1.0);
         let mut st = demo(!has("light"), val("wall"), val("accent").and_then(Color::parse));
+        if has("custom-colors") {
+            let p = st.cfg.relab.appearance.target(None);
+            p.transparency = Some(35);
+            p.colors.insert("background".into(), 0x21345a);
+            p.colors.insert("accent".into(), 0x64df94);
+            st.cfg.relab.appearance.target(Some(smooth_core::config::Island::Status)).colors.insert("clock".into(), 0xffd85a);
+        }
         st.cfg.bar.show_greeting = !has("no-greeting");
         if has("clipboard") {
             st.cfg.bar.toggle_clipboard();
@@ -525,13 +532,14 @@ fn agent(title: &str, phase: Phase) -> Agent {
     Agent { id: title.into(), title: title.into(), project: "Notes".into(), run: String::new(), phase }
 }
 
-fn glass(p: &mut Painter, st: &State, r: Rect, radius: f32) {
+fn glass(p: &mut Painter, st: &State, w: &What, r: Rect, radius: f32) {
+    let (pal, opacity) = st.bar_style(w);
     for i in (1..=14).rev() {
         let g = i as f32 * 1.6;
-        p.fill(rect(r.x - g, r.y - g + 5.0, r.w + 2.0 * g, r.h + 2.0 * g), radius + g, Color::BLACK.alpha(if st.pal.dark { 0.018 } else { 0.007 }));
+        p.fill(rect(r.x - g, r.y - g + 5.0, r.w + 2.0 * g, r.h + 2.0 * g), radius + g, Color::BLACK.alpha(opacity * if pal.dark { 0.018 } else { 0.007 }));
     }
-    p.fill_gradient(r, radius, &[(0.0, st.pal.tint.0), (1.0, st.pal.tint.1)], false);
-    p.stroke(r, radius, 1.0, st.pal.rim);
+    p.fill_gradient(r, radius, &[(0.0, pal.tint.0), (1.0, pal.tint.1)], false);
+    p.stroke(r, radius, 1.0, pal.rim);
 }
 
 /// One view the way the compositor would show it.
@@ -540,12 +548,13 @@ pub fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect) -> Out {
     p.inner(r, |p| {
         let mut ui = Ui::new(p, st, ctx);
         views::draw(&mut ui, w);
+        let palette = ui.c;
         out = ui.out;
         if let Some((r, q)) = out.ring {
             p.stroke(r, q, 2.0, st.pal.accent);
         }
         for s in &out.sprites {
-            draw_sprite(p, &st.pal, &s.draw, s.r);
+            draw_sprite(p, &palette, &s.draw, s.r);
         }
         if let Some((r, c)) = out.wave {
             for i in 0..5 {
@@ -615,7 +624,7 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], name: &str, scale: f32) -> Re
                 for (what, y) in [(What::Island(Island::Apps), 26.0), (What::Widget(Island::Apps), 80.0)] {
                     let (width, height) = views::size(st, sh, ctx, &what);
                     let r = rect((w - width) / 2.0, y, width, height);
-                    glass(p, st, r, views::radius(&what, height));
+                    glass(p, st, &what, r, views::radius(&what, height));
                     view(p, st, ctx, &what, r);
                 }
             }
@@ -626,13 +635,13 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], name: &str, scale: f32) -> Re
                     let dy = if name == "bar" { h - ctx.h } else { (h - r.h) / 2.0 - r.y };
                     let r = r.offset(0.0, dy);
                     let what = What::Island(i);
-                    glass(p, st, r, views::radius(&what, r.h));
+                    glass(p, st, &what, r, views::radius(&what, r.h));
                     view(p, st, ctx, &what, r);
                 }
             }
             Some(x) => {
                 let r = rect(40.0, 40.0, w - 80.0, h - 80.0);
-                glass(p, st, r, views::radius(x, r.h));
+                glass(p, st, x, r, views::radius(x, r.h));
                 view(p, st, ctx, x, r);
                 if let Some(f) = st.start_folder().filter(|_| *x == What::Start) {
                     let sheet = What::StartFolder(f.id);
@@ -640,7 +649,7 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], name: &str, scale: f32) -> Re
                     let folder = r.center(w, h);
                     let radius = views::radius(&sheet, h);
                     p.fill(folder, radius, st.pal.tint.0.alpha(1.0));
-                    glass(p, st, folder, radius);
+                    glass(p, st, &sheet, folder, radius);
                     view(p, st, ctx, &sheet, folder);
                 }
             }

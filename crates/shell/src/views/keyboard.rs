@@ -56,7 +56,7 @@ pub fn draw(ui: &mut Ui, r: Rect, layout: &Layout) {
             ui.p.fill(rect(a.x + a.w * 0.45, a.y, a.w * 0.1, a.h), 0.0, red);
             ui.p.fill(rect(a.x, a.y + a.h * 0.42, a.w, a.h * 0.16), 0.0, red);
         }
-        Flag::Other => ui.center(&layout.code, r, 12.0, 600, ui.c.text),
+        Flag::Other => ui.center(&layout.code, r, 12.0, 600, ui.st.bar_color(smooth_core::config::Island::Status, "layout", ui.c.text)),
     }
     if flag != Flag::Other {
         ui.p.stroke(a, 1.0, 0.6, Color::WHITE.alpha(0.35));

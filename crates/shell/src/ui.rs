@@ -2,7 +2,7 @@
 //! anything that has to move is declared here and carried out by the compositor.
 use crate::state::*;
 use smooth_compose::{Align, Bitmap, Painter, TextStyle};
-use smooth_core::color::{rgb, Color, Palette};
+use smooth_core::color::{Color, Palette};
 use smooth_core::tasks::Badge;
 use smooth_core::{rect, Rect};
 use std::rc::Rc;
@@ -414,13 +414,12 @@ pub fn letter(p: &Painter, c: &Palette, name: &str, r: Rect) {
 }
 
 pub fn draw_badge(p: &Painter, c: &Palette, bounds: Rect, badge: Badge) {
-    // High-contrast crimson red (>= 4.5:1 against white text in both dark and light themes).
-    const BG: Color = rgb(0xdc2626);
+    let ink = if c.badge.contrast(Color::WHITE) >= 4.5 { Color::WHITE } else { Color::BLACK };
     match badge {
         Badge::Dot => {
             let (cx, cy) = (bounds.right() - 5.5, bounds.y + 5.5);
             p.circle(cx, cy, 5.2, c.solid);
-            p.circle(cx, cy, 4.0, BG);
+            p.circle(cx, cy, 4.0, c.badge);
         }
         Badge::Count(n) => {
             let text = if n > 99 { "99+".to_string() } else { n.to_string() };
@@ -433,9 +432,9 @@ pub fn draw_badge(p: &Painter, c: &Palette, bounds: Rect, badge: Badge) {
             let w = raw_w.min((bounds.w - 3.0).max(h));
             let q = rect(bounds.right() - w - 1.5, bounds.y + 1.5, w, h);
             p.fill(q.inset(-1.2, -1.2), (h + 2.4) / 2.0, c.solid);
-            p.fill(q, h / 2.0, BG);
+            p.fill(q, h / 2.0, c.badge);
             let font = if n > 99 { 8.5 } else { 9.5 };
-            p.text(&text, rect(q.x, q.y - 0.5, q.w, q.h), Ui::style(font, 700, Color::WHITE, Align::Center));
+            p.text(&text, rect(q.x, q.y - 0.5, q.w, q.h), Ui::style(font, 700, ink, Align::Center));
         }
     }
 }
@@ -460,7 +459,7 @@ pub fn draw_sprite(p: &Painter, c: &Palette, d: &Drawn, r: Rect) {
             for (dx, dy) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
                 let s = r.h * 0.285;
                 let q = rect(r.cx() + if dx < 0.0 { -s - 1.0 } else { 1.0 }, r.cy() + if dy < 0.0 { -s - 1.0 } else { 1.0 }, s, s);
-                p.fill(q, s * 0.38, if dx * dy > 0.0 { c.accent } else { c.accent.mix(c.text, 0.55) });
+                p.fill(q, s * 0.38, if dx * dy > 0.0 { c.start.unwrap_or(c.accent) } else { c.start.unwrap_or(c.accent).mix(c.text, 0.55) });
             }
         }
     }

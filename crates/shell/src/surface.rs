@@ -319,6 +319,7 @@ pub const STEP: f32 = 6.0;
 /// One content of the glass. Another panel is a new page fading in; another list under the
 /// same chrome keeps this page and cross-fades only the list.
 pub struct Page {
+    palette: smooth_core::color::Palette,
     root: ContainerVisual,
     above: ContainerVisual,
     chrome: Layer,
@@ -348,6 +349,7 @@ impl Page {
         glass.content.Children()?.InsertAtTop(&root)?;
         glass.above.Children()?.InsertAtTop(&above)?;
         Ok(Page {
+            palette: cx.st.pal,
             root,
             above,
             chrome,
@@ -403,7 +405,15 @@ impl Page {
         })?;
         self.out = out;
         self.parts(cx)?;
-        self.sprites(cx)?;
+        let palette = cx.st.bar_style(w).0;
+        let repaint = palette != self.palette;
+        self.palette = palette;
+        if repaint {
+            if let Some(h) = &mut self.hover {
+                h.color(cx.gfx, palette.glow)?;
+            }
+        }
+        self.sprites(cx, repaint)?;
         match self.out.body {
             Some((area, total)) => {
                 if swap || self.body.as_ref().is_none_or(|b| b.area != area || b.total != total) {
@@ -525,7 +535,7 @@ impl Page {
     }
 
     /// Match the sprites on screen with the ones the view declared: move, change, add, remove.
-    fn sprites(&mut self, cx: &Cx) -> Result<()> {
+    fn sprites(&mut self, cx: &Cx, repaint: bool) -> Result<()> {
         let k = cx.scale;
         let kids = self.above.Children()?;
         let list = std::mem::take(&mut self.out.sprites);
@@ -559,12 +569,12 @@ impl Page {
                         live.pic = Some((holder, l));
                     }
                     let (holder, l) = live.pic.as_ref().unwrap();
-                    if fresh || changed || l.stale() {
+                    if fresh || repaint || changed || l.stale() {
                         // Twice the pixels where the picture may grow.
                         let more = if s.magnify { 2.0 } else { 1.0 };
                         l.paint(s.r.w, s.r.h, k * more, |p| {
                             let a = p.area();
-                            draw_sprite(p, &cx.st.pal, &s.draw, a)
+                            draw_sprite(p, &self.palette, &s.draw, a)
                         })?;
                         l.stretch()?;
                         l.visual.SetSize(Vector2 { X: r.w, Y: r.h })?;
@@ -777,7 +787,7 @@ impl Page {
         match glow {
             Some((Place::Chrome(_), r, q)) => {
                 if self.hover.is_none() {
-                    let f = Frame::new(cx.gfx, (self.size.w, self.size.h), 0.0, cx.st.pal.glow)?;
+                    let f = Frame::new(cx.gfx, (self.size.w, self.size.h), 0.0, self.palette.glow)?;
                     self.root.Children()?.InsertAbove(&f.visual, &self.chrome.visual)?;
                     self.hover = Some(f);
                 }
@@ -886,6 +896,7 @@ impl Page {
 }
 
 pub struct Surface {
+    bar_style: (smooth_core::color::Palette, f32),
     pub what: What,
     key: views::Key,
     /// The list under the chrome changed since anyone asked: places have new numbers.
@@ -904,9 +915,11 @@ impl Surface {
         if matches!(what, What::Menu(_) | What::StartFolder(_)) {
             glass.over()?;
         }
-        glass.style(style, &cx.st.pal)?;
+        let bar_style = cx.st.bar_style(what);
+        glass.style(style, &bar_style.0)?;
+        glass.panel_opacity(bar_style.1)?;
         glass.set_anchor(anchor.0, anchor.1)?;
-        let mut s = Surface { what: what.clone(), key: views::key(cx.st, what), swapped: false, page: Page::new(cx, &glass)?, glass, old: vec![], rect: r };
+        let mut s = Surface { bar_style, what: what.clone(), key: views::key(cx.st, what), swapped: false, page: Page::new(cx, &glass)?, glass, old: vec![], rect: r };
         s.glass.move_to(s.shape(cx, r), None)?;
         s.page.paint(cx, &s.glass, what, r, false)?;
         Ok(s)
@@ -950,6 +963,19 @@ impl Surface {
         self.glass.fade_out(fade, left - fade)
     }
     /// Show `what` at `r`. Paints only when `dirty` touches what is shown.
+    pub fn sync_bar(&mut self, cx: &Cx, style: &GlassStyle, w: &What) -> Result<()> {
+        let next = cx.st.bar_style(w);
+        if next != self.bar_style {
+            if next.0.solid != self.bar_style.0.solid {
+                self.glass.style(style, &next.0)?;
+            } else if next.0.tint != self.bar_style.0.tint || next.0.rim != self.bar_style.0.rim {
+                self.glass.panel_colors(&next.0)?;
+            }
+            self.glass.panel_opacity(next.1)?;
+            self.bar_style = next;
+        }
+        Ok(())
+    }
     pub fn update(&mut self, cx: &Cx, what: &What, r: Rect, dirty: u32, spring: Option<Spring>) -> Result<()> {
         let key = views::key(cx.st, what);
         let mut change = views::change(&self.key, &key);
@@ -984,7 +1010,7 @@ impl Surface {
             let was = std::mem::replace(&mut self.page, next);
             was.leave(out)?;
             self.old.push((was, Instant::now() + out));
-        } else if sized || other || dirty & views::topics(what) != 0 {
+        } else if sized || other || dirty == views::topic::ALL || dirty & views::topics(what) != 0 {
             self.page.paint(cx, &self.glass, what, r, false)?;
         }
         self.rect = r;
@@ -992,7 +1018,9 @@ impl Surface {
     }
     /// Colours or sizes changed: start over, without a transition.
     pub fn redo(&mut self, cx: &Cx, style: &GlassStyle) -> Result<()> {
-        self.glass.style(style, &cx.st.pal)?;
+        self.bar_style = cx.st.bar_style(&self.what);
+        self.glass.style(style, &self.bar_style.0)?;
+        self.glass.panel_opacity(self.bar_style.1)?;
         for (p, _) in self.old.drain(..) {
             p.remove(&self.glass);
         }

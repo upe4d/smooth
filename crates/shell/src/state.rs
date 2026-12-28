@@ -70,6 +70,8 @@ pub enum Menu {
     Bar,
     Power,
     /// The languages to choose from.
+    ColorBlock,
+    ColorPart,
     Language,
     Stash(u64),
     /// A program that may have nothing but its icon in the notification area.
@@ -83,6 +85,7 @@ pub enum Page {
     Bar,
     Mod,
     ModBar,
+    ModColors,
     ModPosition,
     Home,
     Search,
@@ -95,7 +98,7 @@ pub enum Page {
 }
 impl Page {
     pub const ALL: [Page; 11] = [Page::General, Page::Look, Page::Bar, Page::Home, Page::Search, Page::Alerts, Page::Keys, Page::Ai, Page::Feeds, Page::Privacy, Page::About];
-    pub const MODS: [Page; 3] = [Page::Mod, Page::ModBar, Page::ModPosition];
+    pub const MODS: [Page; 4] = [Page::Mod, Page::ModBar, Page::ModPosition, Page::ModColors];
 
     pub fn is_mod(self) -> bool {
         Self::MODS.contains(&self)
@@ -136,6 +139,8 @@ pub enum Slide {
     Brightness(isize),
     App(String),
     Seek,
+    Channel(u8),
+    Transparency,
     Tint,
     IconSize,
 }
@@ -245,6 +250,9 @@ pub enum Act {
     Reveal(String),
     Copy(String),
     Town(Town),
+    ColorBlock(Option<Island>),
+    ColorPart(&'static str),
+    PasteColor,
     Set(Change),
     Autostart(bool),
     Claude(Claude),
@@ -379,6 +387,8 @@ pub enum Pill {
 }
 
 pub struct State {
+    pub color_block: Option<Island>,
+    pub color_part: &'static str,
     pub cfg: Config,
     pub look: os::util::SystemLook,
     pub pal: Palette,
@@ -483,6 +493,8 @@ impl State {
         let now = os::util::local_now();
         State {
             pal: Palette::new(true, accent, cfg.look.tint),
+            color_block: None,
+            color_part: "background",
             cfg,
             look,
             accent,

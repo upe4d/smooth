@@ -4,11 +4,13 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 /// Маркируем сборку отдельно от базовой версии Smooth.
-pub const EDITION: &str = "Creative Relab · Mods 1";
+pub const EDITION: &str = "Creative Relab · Mods 1.1";
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Relab {
+    #[serde(skip_serializing_if = "Appearance::empty")]
+    pub appearance: Appearance,
     pub app_priority: bool,
     pub layout_search: bool,
     pub click_layout: bool,
@@ -31,6 +33,7 @@ pub struct Relab {
 impl Default for Relab {
     fn default() -> Self {
         Self {
+            appearance: Appearance::default(),
             app_priority: true,
             layout_search: true,
             click_layout: true,
@@ -127,4 +130,50 @@ mod tests {
         assert!(r.alternate(",kjryjn").is_none());
         assert!(r.alternate("вшысщкв").is_none());
     }
+}
+
+/// Цвета отдельных блоков перекрывают общие значения только для выбранного элемента.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Appearance {
+    pub enabled: bool,
+    pub panel: Paint,
+    pub blocks: BTreeMap<Island, Paint>,
+}
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Paint {
+    pub transparency: Option<u8>,
+    pub colors: BTreeMap<String, u32>,
+}
+impl Appearance {
+    fn empty(&self) -> bool {
+        self == &Self::default()
+    }
+    pub fn target(&mut self, b: Option<Island>) -> &mut Paint {
+        self.enabled = true;
+        match b {
+            Some(i) => self.blocks.entry(i).or_default(),
+            None => &mut self.panel,
+        }
+    }
+    pub fn color(&self, b: Option<Island>, key: &str) -> Option<u32> {
+        b.and_then(|i| self.blocks.get(&i)).and_then(|p| p.colors.get(key)).or_else(|| self.panel.colors.get(key)).copied()
+    }
+    pub fn transparency(&self, b: Option<Island>) -> Option<u8> {
+        b.and_then(|i| self.blocks.get(&i)).and_then(|p| p.transparency).or(self.panel.transparency).map(|v| v.min(100))
+    }
+}
+#[test]
+fn separate_panel_colors() {
+    let mut a = Appearance::default();
+    let cpu = Some(Island::Cpu);
+    a.target(None).colors.insert("text".into(), 123);
+    a.target(cpu).colors.insert("text".into(), 456);
+    a.target(None).transparency = Some(150);
+    assert_eq!(a.transparency(cpu), Some(100));
+    assert_eq!(a.color(cpu, "text"), Some(456));
+    assert_eq!(a.color(Some(Island::Apps), "text"), Some(123));
+    a.target(cpu).colors.clear();
+    assert_eq!(a.color(cpu, "text"), Some(123));
 }

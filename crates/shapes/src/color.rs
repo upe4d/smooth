@@ -120,6 +120,9 @@ pub fn readable(mut out: Color) -> Color {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Palette {
+    pub badge: Color,
+    pub start: Option<Color>,
+    pub button: Option<Color>,
     pub dark: bool,
     pub text: Color,
     pub dim: Color,
@@ -155,6 +158,9 @@ impl Palette {
             let deep = Color::from_hsl(h, 0.20, 0.055);
             Self {
                 dark,
+                badge: rgb(0xdc2626),
+                start: None,
+                button: None,
                 text: rgb(0xf6f6f8),
                 dim: Color::WHITE.alpha(0.66),
                 faint: Color::WHITE.alpha(0.42),
@@ -183,6 +189,9 @@ impl Palette {
             }
             Self {
                 dark,
+                badge: rgb(0xdc2626),
+                start: None,
+                button: None,
                 text: rgb(0x16161a),
                 dim: Color::BLACK.alpha(0.62),
                 faint: Color::BLACK.alpha(0.44),

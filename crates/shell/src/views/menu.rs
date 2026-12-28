@@ -112,6 +112,11 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
             ]);
             v
         }
+        Menu::ColorBlock => std::iter::once(None)
+            .chain(smooth_core::config::Island::ALL.iter().copied().map(Some))
+            .map(|b| i(if st.color_block == b { g::CHECK } else { NONE }, super::settings::colors::block(b), Act::ColorBlock(b)))
+            .collect(),
+        Menu::ColorPart => super::settings::colors::parts(st.color_block).map(|(key, name)| i(if st.color_part == key { g::CHECK } else { NONE }, name, Act::ColorPart(key))).collect(),
         Menu::Language => {
             let now = st.cfg.general.language.as_str();
             let line = |code: &str, label: &str| {

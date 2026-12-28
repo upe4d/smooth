@@ -1,10 +1,10 @@
 # Smooth Creative Relab for Windows x64
 
-[Download the fork](https://github.com/upe4d/smooth/releases/tag/relab-0.6.0-mods.1) · [Source credits](MOD_CREDITS.md) · [Original project](https://github.com/fursonek/smooth)
+[Download the fork](https://github.com/upe4d/smooth/releases/tag/relab-0.6.0-mods.1.1) · [Source credits](MOD_CREDITS.md) · [Original project](https://github.com/fursonek/smooth)
 
 Unpack the unsigned portable build in a writable folder. Quit any other running copy first. Back up `%LOCALAPPDATA%\Smooth`. Run `Smooth-Relab.exe --try` for a trial alongside the Windows taskbar. Start it without arguments for normal use.
 
-Right-click the bar and choose **Mods**. There is also a link at the bottom of Settings. The **Features**, **Bar** and **Placement** sections have their own navigation.
+Right-click the bar and choose **Mods**. There is also a link at the bottom of Settings. The **Features**, **Bar**, **Placement** and **Colours** sections have their own navigation.
 
 ![Separate Mods panel](images/mods-en.png)
 

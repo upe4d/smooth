@@ -11,6 +11,7 @@ use smooth_core::usage::seats;
 use smooth_core::{rect, Rect};
 use std::rc::Rc;
 
+pub(crate) mod colors;
 mod relab;
 
 pub const W: f32 = 880.0;
@@ -26,6 +27,7 @@ fn page(p: Page) -> (char, &'static str) {
         Page::Bar => (g::APPS, tr("Bar")),
         Page::Mod => (g::ADD, tr("Features")),
         Page::ModBar => (g::APPS, tr("Bar")),
+        Page::ModColors => (g::BRUSH, tr("Colours")),
         Page::ModPosition => (g::PIN, tr("Placement")),
         Page::Home => (g::HOME, tr("Home panel")),
         Page::Search => (g::SEARCH, tr("Start and search")),
@@ -253,6 +255,7 @@ fn rows(l: &mut List, p: Page) {
             }
         }
         Page::Mod => relab::page(l),
+        Page::ModColors => colors::page(l),
         Page::ModPosition => relab::placement(l),
         Page::ModBar => {
             l.section(tr("Layout and shortcuts"));

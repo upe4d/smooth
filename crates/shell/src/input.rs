@@ -618,6 +618,18 @@ impl App {
                     self.dirty |= topic::MEDIA;
                 }
             }
+            Slide::Transparency => {
+                let b = self.st.color_block;
+                self.set(|c| c.relab.appearance.target(b).transparency = Some((v * 100.).round() as u8));
+            }
+            Slide::Channel(shift) => {
+                let (b, key) = (self.st.color_block, self.st.color_part);
+                let old = crate::views::settings::colors::current(&self.st);
+                let new = (old & !(255u32 << shift)) | (((v * 255.).round() as u32) << shift);
+                self.set(|c| {
+                    c.relab.appearance.target(b).colors.insert(key.into(), new);
+                });
+            }
             Slide::Tint => self.set(|c| c.look.tint = 0.3 + 0.65 * v),
             Slide::IconSize => self.set(|c| c.bar.icon_size = (Bar::ICON_SIZE_MIN + (Bar::ICON_SIZE_MAX - Bar::ICON_SIZE_MIN) * v).round()),
         }

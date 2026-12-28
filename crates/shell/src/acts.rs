@@ -434,6 +434,37 @@ impl App {
                 self.set_field(None);
                 self.set(|c| c.weather.town = Some(t));
             }
+            Act::ColorBlock(b) => {
+                self.st.color_block = b;
+                self.st.color_part = "background";
+                self.dirty |= topic::VIEW;
+            }
+            Act::ColorPart(k) => {
+                self.st.color_part = k;
+                self.dirty |= topic::VIEW;
+            }
+            Act::PasteColor => {
+                let (b, key) = (self.st.color_block, self.st.color_part);
+                let value = match clipboard::read(self.link_host()) {
+                    Some(clipboard::Clip::Text(t)) => {
+                        let s = t.trim();
+                        let s = s.strip_prefix('#').unwrap_or(s);
+                        if s.len() == 6 && s.bytes().all(|v| v.is_ascii_hexdigit()) {
+                            u32::from_str_radix(s, 16).ok()
+                        } else {
+                            None
+                        }
+                    }
+                    _ => None,
+                };
+                if let Some(v) = value {
+                    self.set(|c| {
+                        c.relab.appearance.target(b).colors.insert(key.into(), v);
+                    });
+                } else {
+                    self.say("HEX", crate::views::settings::colors::label("Скопируйте цвет в формате #3366FF", "Copy a colour such as #3366FF"));
+                }
+            }
             Act::Set(f) => self.set(|c| f(c)),
             Act::Autostart(on) => {
                 if let Err(e) = crate::install::set_autostart(on) {

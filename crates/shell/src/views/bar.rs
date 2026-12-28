@@ -216,7 +216,7 @@ fn gauge(f: &mut Flow, v: f32, glyph: char) {
     let c = f.c;
     f.add(24.0, |ui, r| {
         ui.p.ring(r.cx(), r.cy(), 11.0, 2.4, v, load_color(&c, v), c.track);
-        ui.p.icon(glyph, r, 10.0, c.dim);
+        ui.p.icon(glyph, r, 10.0, c.button.unwrap_or(c.dim));
     });
 }
 
@@ -291,15 +291,17 @@ fn tray(f: &mut Flow, st: &State, ctx: Ctx) {
 }
 
 fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
+    let button = f.c.button;
+    let col = |key, c| st.bar_color(i, key, if matches!(key, "net" | "volume") { button.unwrap_or(c) } else { c });
     let c = f.c;
     let day = Date::of(st.now);
     match i {
         Island::Pill => return pill(f, st),
         Island::Apps => return apps(f, st, ctx),
         Island::Tray => return tray(f, st, ctx),
-        Island::ShowDesktop => return f.add(H, |ui, r| ui.p.icon(g::SCREEN, r, 18.0, c.text)),
+        Island::ShowDesktop => return f.add(H, |ui, r| ui.p.icon(g::SCREEN, r, 18.0, col("button", c.text))),
         // На панели не отображаем ни содержимое, ни число сохранённых записей.
-        Island::Clipboard => return f.add(H, |ui, r| ui.p.icon(g::PASTE, r, 18.0, c.text)),
+        Island::Clipboard => return f.add(H, |ui, r| ui.p.icon(g::PASTE, r, 18.0, col("button", c.text))),
         Island::Status => {
             f.gap(6.0);
             let chunk = |f: &mut Flow, label: &str, detail: String, act: Act, draw: &mut dyn FnMut(&mut Flow)| {
@@ -319,27 +321,27 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 chunk(f, tr("Weather"), degrees(st, w.temp), Act::Toggle(What::Weather), &mut |f| {
                     f.text(sky_glyph(w.sky, w.day), 14.0, 400, c.text);
                     f.gap(5.0);
-                    f.text(&degrees(st, w.temp), 13.0, 600, c.text);
+                    f.text(&degrees(st, w.temp), 13.0, 600, col("weather", c.text));
                 });
             }
             let now = format!("{}, {}", if st.net.name.is_empty() { tr("Not connected") } else { &st.net.name }, percent(st.sound.volume));
             chunk(f, tr("Quick settings"), now, Act::Toggle(What::Quick(Quick::Main)), &mut |f| {
                 if !st.in_use.microphone.is_empty() {
-                    f.icon(g::MIC, 13.0, c.warn);
+                    f.icon(g::MIC, 13.0, col("mic", c.warn));
                     f.gap(7.0);
                 }
                 if !st.in_use.camera.is_empty() {
-                    f.icon(g::CAMERA, 13.0, c.good);
+                    f.icon(g::CAMERA, 13.0, col("camera", c.good));
                     f.gap(7.0);
                 }
-                f.icon(net_glyph(st), 15.0, if st.net.online { c.text } else { c.dim });
+                f.icon(net_glyph(st), 15.0, col("net", if st.net.online { c.text } else { c.dim }));
                 f.gap(8.0);
-                f.icon(volume_glyph(st), 15.0, if st.sound.muted { c.dim } else { c.text });
+                f.icon(volume_glyph(st), 15.0, col("volume", if st.sound.muted { c.dim } else { c.text }));
                 if let Some(b) = &st.battery {
                     f.gap(8.0);
-                    f.icon(battery_glyph(b), 17.0, if b.percent <= 10 && !b.plugged { c.bad } else { c.text });
+                    f.icon(battery_glyph(b), 17.0, if b.percent <= 10 && !b.plugged { c.bad } else { button.unwrap_or(c.text) });
                     f.gap(3.0);
-                    f.sized(&smooth_core::i18n::percent(b.percent), "88%", 12.5, 400, c.dim);
+                    f.sized(&smooth_core::i18n::percent(b.percent), "88%", 12.5, 400, col("battery", c.dim));
                 }
             });
             // Оба видимых режима одной ширины. Скрытый не занимает места и не получает область подсказки.
@@ -348,9 +350,9 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             }
             let now = smooth_core::i18n::long_date(day) + ", " + &st.clock(minutes(st.now));
             chunk(f, tr("Home"), now, Act::Toggle(What::Home), &mut |f| {
-                f.text(&format!("{} {}", weekday_short(day.weekday()), day.d), 13.0, 400, c.dim);
+                f.text(&format!("{} {}", weekday_short(day.weekday()), day.d), 13.0, 400, col("date", c.dim));
                 f.gap(7.0);
-                f.sized(&st.clock(minutes(st.now)), &st.clock(20 * 60), 13.5, 600, c.text);
+                f.sized(&st.clock(minutes(st.now)), &st.clock(20 * 60), 13.5, 600, col("clock", c.text));
             });
             f.gap(6.0);
             return;
@@ -370,7 +372,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
         }
         Island::Cpu => {
             let v = st.stats.cpu;
-            f.icon(g::CPU, 15.0, c.dim);
+            f.icon(g::CPU, 15.0, button.unwrap_or(c.dim));
             f.gap(7.0);
             f.sized(&percent(v), "88%", 13.0, 600, c.text);
             f.gap(8.0);
@@ -462,7 +464,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 f.sized(&percent(shown), "88%", 13.0, 600, if codex_not_synced(st, p) { c.warn } else { c.text });
             }
             if !any {
-                f.icon(g::BOLT, 14.0, c.dim);
+                f.icon(g::BOLT, 14.0, button.unwrap_or(c.dim));
                 f.gap(7.0);
                 f.text(tr("AI limits"), 12.5, 400, c.dim);
             }
@@ -564,9 +566,9 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
                 let col = if alert {
                     c.warn
                 } else if on {
-                    c.accent
+                    st.bar_color(Island::Apps, "active", c.accent)
                 } else {
-                    c.faint
+                    st.bar_color(Island::Apps, "running", c.faint)
                 };
                 ui.out.sprites.push(Sprite { key: format!("dot:{}", t.id), r: rect(r.cx() - w / 2.0, r.bottom() - 6.0, w, 3.4), draw: Drawn::Dot(col), magnify: false });
             }
@@ -576,7 +578,7 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
         f.add(SLOT, |ui, r| {
             let alert = tasks[n..].iter().any(|t| st.alert(t));
             let has_badge = tasks[n..].iter().any(|t| st.badge(t).is_some());
-            ui.p.icon(g::MORE, r, 16.0, if alert { c.warn } else { c.dim });
+            ui.p.icon(g::MORE, r, 16.0, if alert { c.warn } else { st.bar_color(Island::Apps, "button", c.dim) });
             if has_badge {
                 draw_badge(ui.p, &c, r.center(26.0, 26.0), smooth_core::tasks::Badge::Dot);
             }

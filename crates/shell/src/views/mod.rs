@@ -215,7 +215,10 @@ pub fn radius(w: &What, h: f32) -> f32 {
 
 pub fn draw(ui: &mut Ui, w: &What) {
     match w {
-        What::Island(i) => bar::draw(ui, *i),
+        What::Island(i) => {
+            ui.c = ui.st.bar_style(w).0;
+            bar::draw(ui, *i)
+        }
         What::Home => home::draw(ui),
         What::Start => start::draw(ui),
         What::StartFolder(_) => start::folder(ui),
