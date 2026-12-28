@@ -62,9 +62,12 @@ pub fn draw(ui: &mut Ui, r: Rect, layout: &Layout) {
         ui.p.stroke(a, 1.0, 0.6, Color::WHITE.alpha(0.35));
     }
     let label = label(layout);
-    let spot = ui.spot(rect(r.x, 4.0, r.w, r.h - 8.0), &label, 0.0, Act::None);
-    spot.role = Role::Text;
-    spot.glow = None;
+    let switch = ui.st.cfg.relab.click_layout;
+    let spot = ui.spot(rect(r.x, 4.0, r.w, r.h - 8.0), &label, 8.0, if switch { Act::NextLayout } else { Act::None });
+    if !switch {
+        spot.role = Role::Text;
+        spot.glow = None;
+    }
     spot.detail = layout.code.clone();
     spot.tip = Some(label);
 }
@@ -97,7 +100,9 @@ mod tests {
             gfx.offscreen(w as u32, h as u32, 1.0, |p| {
                 let mut ui = Ui::new(p, st, ctx);
                 bar::draw(&mut ui, Island::Status);
-                let spot = ui.out.spots.iter().find(|s| s.role == Role::Text).unwrap();
+                let spot = ui.out.spots.iter().find(|s| s.detail == code).unwrap();
+                assert_eq!(matches!(spot.act, Act::NextLayout), st.cfg.relab.click_layout);
+                assert_eq!(spot.role, if st.cfg.relab.click_layout { Role::Button } else { Role::Text });
                 assert_eq!(spot.detail, code);
                 assert!(spot.label.contains(code));
                 assert_eq!(spot.tip.as_ref(), Some(&spot.label));
@@ -128,12 +133,13 @@ mod tests {
         st.keyboard = smooth_platform::keyboard::from_language_id(0x0419);
         let width = bar::size(&st, &gfx.shared, ctx, Island::Status).0;
         let config_path = std::env::temp_dir().join(format!("smooth-indicator-{}.toml", std::process::id()));
+        st.cfg.relab.click_layout = false;
         let mut expected = st.cfg.clone();
         let controls = |st: &State| {
             let mut buttons: Vec<Spot> = Vec::new();
             gfx.offscreen(612, 620, 1.0, |p| {
                 let mut ui = Ui::new(p, st, ctx);
-                settings::body(&mut ui, Page::Bar);
+                settings::body(&mut ui, Page::ModBar);
                 buttons = ui.out.spots.into_iter().filter(|s| s.detail == tr("Keyboard layout")).collect();
             })
             .unwrap();

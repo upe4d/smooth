@@ -60,11 +60,11 @@ pub fn draw(ui: &mut Ui) {
     let shown = u.release.as_ref().map_or(own, |r| r.version);
     ui.text(&format!("{} {shown}", smooth_core::APP), rect(head.x, head.y + 1.0, head.w, 25.0), 19.0, 600, c.text);
     let sub = match (&u.stage, newer) {
-        (_, true) => tr("You have {}").replace("{}", &own.to_string()),
-        (Stage::Looking, _) => tr("Looking for a new version…").into(),
-        _ => tr("This is the newest version").into(),
+        (_, true) => tr("Only the original will change. Mods stay intact."),
+        (Stage::Looking, _) => tr("Looking for a new version…"),
+        _ => tr("The original is up to date"),
     };
-    ui.text(&sub, rect(head.x, head.y + 26.0, head.w, 18.0), 12.5, 400, c.dim);
+    ui.text(sub, rect(head.x, head.y + 26.0, head.w, 18.0), 12.5, if newer { 600 } else { 400 }, if newer { c.text } else { c.dim });
 
     let mut foot = a.cut_bottom(FOOT);
     a.cut_bottom(18.0);
@@ -89,7 +89,6 @@ pub fn draw(ui: &mut Ui) {
     }
     let part = match u.stage {
         Stage::Fetching(v) => Some((v, tr("Fetching the new version"))),
-        Stage::Ready => Some((1.0, tr("Starting it"))),
         _ => None,
     };
     if let Some((v, label)) = part {
@@ -111,7 +110,7 @@ pub fn draw(ui: &mut Ui) {
         foot.cut_right(6.0);
     };
     if newer {
-        last(if matches!(u.stage, Stage::Failed(_)) { tr("Try again") } else { tr("Update now") }, Kind::Primary, Act::Update);
+        last(if matches!(u.stage, Stage::Failed(_)) { tr("Try again") } else { tr("Update original") }, Kind::Primary, Act::Update);
         last(tr("Not now"), Kind::Quiet, Act::Close);
     } else {
         last(tr("Close"), Kind::Normal, Act::Close);

@@ -8,6 +8,7 @@ use crate::views::topic;
 use smooth_core::edit::TextBox;
 use smooth_core::i18n::tr;
 use smooth_core::removal::Remove;
+use smooth_core::start::Tile;
 use smooth_core::stash::StashKind;
 use smooth_core::store::{OwnEvent, Todo};
 use smooth_core::{quickadd, Rect};
@@ -68,13 +69,16 @@ impl App {
             Act::Admin(id) => self.launch(id, true),
             Act::NewWindow(id) => self.launch(id, false),
             Act::PrioritizeApp(id) => {
+                if !self.st.cfg.relab.app_priority {
+                    return;
+                }
                 // Явно выбранная важная программа закрепляется и занимает первое место.
                 self.st.order.retain(|p| p != &id);
                 self.st.order.insert(0, id.clone());
                 let mut pins = self.st.pins().to_vec();
                 pins.retain(|p| p != &id);
                 pins.insert(0, id);
-                self.set(|c| c.bar.pins = Some(pins));
+                self.set_pins(pins);
                 self.windows();
                 self.dirty |= topic::APPS;
                 self.close(false);
@@ -84,21 +88,41 @@ impl App {
                 if !v.contains(&id) {
                     v.push(id);
                 }
-                self.set(|c| c.bar.pins = Some(v));
+                self.set_pins(v);
             }
             Act::Unpin(id) => {
                 let mut v = self.st.pins().to_vec();
                 v.retain(|p| *p != id);
-                self.set(|c| c.bar.pins = Some(v));
+                self.set_pins(v);
             }
             Act::StartPin(id, on) => {
-                let mut v = crate::views::start::pinned(&self.st);
-                v.retain(|p| *p != id);
-                if on {
-                    v.push(id);
-                }
+                let mut v = self.st.start_pins();
+                v.set_pin(&id, on);
                 self.set(|c| c.bar.start_pins = Some(v));
             }
+            Act::StartTile(Tile::App(id)) => self.launch(id, false),
+            Act::StartTile(Tile::Folder(id)) => self.show_folder(Some(id)),
+            Act::EditFolder(id) => {
+                self.show_folder(Some(id));
+                let Some(f) = self.st.start_folder() else { return };
+                let mut name = TextBox::new(&f.name);
+                name.select_all();
+                self.st.drafts.insert(Field::FolderName, name);
+                self.set_field(Some(Field::FolderName));
+            }
+            Act::Ungroup(id) => {
+                self.show_folder(None);
+                self.set(|c| {
+                    if let Some(p) = &mut c.bar.start_pins {
+                        p.ungroup(id);
+                    }
+                });
+            }
+            Act::MoveOut(id, app) => self.set(|c| {
+                if let Some(p) = &mut c.bar.start_pins {
+                    p.move_out(id, &app);
+                }
+            }),
             Act::Uninstall(id) => {
                 self.expect();
                 self.close(false);
@@ -188,6 +212,16 @@ impl App {
             Act::StashCopy(id) => self.copy_item(id),
             Act::Sort(s) => self.sort_clips(s),
             Act::Edit(p) => self.draw_on(p),
+            Act::NextLayout => {
+                if self.st.cfg.relab.click_layout {
+                    smooth_platform::keyboard::next();
+                }
+            }
+            Act::ReadText(p) => {
+                if self.st.cfg.relab.ocr {
+                    self.read_text(p);
+                }
+            }
             Act::StashPin(id) => {
                 if let Some(i) = self.st.stash.items.iter_mut().find(|i| i.id == id) {
                     i.pinned ^= true;
@@ -213,6 +247,17 @@ impl App {
                     self.st.todos.remove(i);
                 }
                 self.todos_changed();
+            }
+            Act::CodexThread(id) => {
+                if self.st.replies().iter().any(|r| r.id == id) {
+                    if let Some(url) = smooth_platform::codex_results::url(&id) {
+                        if self.st.toast.as_ref().is_some_and(|t| matches!(&t.to,To::Codex(key) if key==&id)) {
+                            self.st.toast = None;
+                            self.dirty |= topic::NOTES;
+                        }
+                        self.act(Act::Url(url), at);
+                    }
+                }
             }
             Act::Agent(id) => {
                 if self.st.toast.as_ref().is_some_and(|t| t.to == To::Thread(id.clone())) {
@@ -291,6 +336,7 @@ impl App {
                 self.dirty |= topic::NET;
             }
             Act::RefreshWifi => self.after(Tick::Rescan, 0),
+            Act::RefreshLimits => jobs::refresh_limits(&self.link, &self.st.cfg.ai, self.st.cfg.relab.live_limits),
             Act::Bluetooth(on) => {
                 self.st.net.bluetooth = Some(on);
                 let _ = self.to.net.send(net::Cmd::BluetoothPower(on));
@@ -411,11 +457,18 @@ impl App {
                 self.dirty |= topic::VIEW | topic::LIMITS;
             }
             Act::LookForUpdate => self.look_for_update(),
+            Act::SwitchToOriginal => {
+                // Отдельный процесс дождётся сохранения общего профиля и выхода панели.
+                let launched = std::env::current_exe().and_then(|path| std::process::Command::new(path).arg("--original").args(self.run.trial.then_some("--try")).spawn());
+                if let Err(e) = launched {
+                    self.say(tr("Could not switch editions"), &e.to_string());
+                }
+            }
             Act::Update => {
                 if let (Some(r), false) = (self.st.update.newer().cloned(), self.st.update.busy()) {
                     self.st.update.stage = Stage::Fetching(0.0);
                     self.dirty |= topic::UPDATE;
-                    crate::update::fetch(&self.link, r, self.run.trial);
+                    crate::update::fetch(&self.link, r);
                 }
             }
             Act::ColorPicker => {
@@ -518,6 +571,12 @@ impl App {
             tray::click(&t, c, x, y, RECT { left, top, right, bottom });
         }
     }
+    fn read_text(&mut self, path: String) {
+        let here = self.here();
+        let Some(m) = util::monitors().into_iter().find(|m| m.id == here) else { return };
+        self.close(false);
+        crate::sheet::start(&self.link, path, (m.x, m.y, m.w, m.h));
+    }
     pub fn copy(&self, t: &str) -> bool {
         // Automatic checks leave the user's clipboard alone.
         if self.run.hands_off {
@@ -536,6 +595,15 @@ impl App {
         self.dirty |= topic::AGENDA;
     }
 
+    pub fn show_folder(&mut self, id: Option<u32>) {
+        self.show_focus(None);
+        self.set_field(id.is_none().then_some(Field::Search));
+        self.st.start_folder = id;
+        self.shown.tip = None;
+        self.cancel(Tick::Tip);
+        self.dirty |= topic::VIEW;
+    }
+
     /// Enter in a field, or the button next to it.
     pub fn submit(&mut self, f: Field) {
         let text = self.st.draft(f).trim().to_string();
@@ -545,6 +613,7 @@ impl App {
         };
         match f {
             Field::Search | Field::Filter | Field::Clips => {}
+            Field::FolderName => self.set_field(None),
             Field::Todo | Field::Agenda => {
                 let today = self.st.today();
                 // On another day's page a day has to be named only to mean a different one.
@@ -627,6 +696,15 @@ impl App {
         let Some(f) = self.st.field else { return };
         let t = self.st.draft(f).trim().to_string();
         match f {
+            Field::FolderName => {
+                if let Some(id) = self.st.start_folder().filter(|folder| !t.is_empty() && folder.name != t).map(|folder| folder.id) {
+                    self.set(|c| {
+                        if let Some(pins) = &mut c.bar.start_pins {
+                            pins.rename(id, &t);
+                        }
+                    });
+                }
+            }
             Field::Name => self.set(|c| c.general.name = t),
             Field::Font => self.set(|c| c.look.font = t),
             Field::Github => {

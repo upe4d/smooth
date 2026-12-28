@@ -22,7 +22,7 @@ type Done = windows::core::Result<()>;
 const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 /// Task Manager's switch for it.
 const APPROVED: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
-const REMOVE: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Smooth";
+const REMOVE: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\SmoothRelab";
 
 fn exe() -> PathBuf {
     std::env::current_exe().unwrap_or_default()
@@ -49,10 +49,10 @@ fn folder(var: &str, rest: &str) -> PathBuf {
     PathBuf::from(std::env::var_os(var).unwrap_or_default()).join(rest)
 }
 fn home() -> PathBuf {
-    folder("LOCALAPPDATA", r"Programs\Smooth")
+    folder("LOCALAPPDATA", r"Programs\SmoothRelab")
 }
 fn shortcut() -> PathBuf {
-    folder("APPDATA", r"Microsoft\Windows\Start Menu\Programs\Smooth.lnk")
+    folder("APPDATA", r"Microsoft\Windows\Start Menu\Programs\Smooth Creative Relab.lnk")
 }
 
 /// Ask the running copy to leave, and wait until its file is free.
@@ -81,7 +81,7 @@ pub fn install() -> Done {
     apps::write_link(&shortcut(), &path, "", tr("A shell for Windows 11"))?;
     let size = to.metadata().map(|m| m.len() / 1024).unwrap_or(0) as u32;
     for (k, v) in [
-        ("DisplayName", APP),
+        ("DisplayName", "Smooth · Creative Relab"),
         ("DisplayVersion", env!("CARGO_PKG_VERSION")),
         ("Publisher", env!("CARGO_PKG_AUTHORS")),
         ("DisplayIcon", &path),
@@ -114,10 +114,10 @@ pub fn refresh() {
     let _ = util::reg_set_u32(HKEY_CURRENT_USER, REMOVE, "EstimatedSize", size);
 }
 
-/// Undo all of it. Settings and lists are deleted only when the user says so.
+/// Удаление мода не удаляет общий профиль.
 pub fn uninstall() -> Done {
     let ask = |text: &str, kind| unsafe { MessageBoxW(None, &HSTRING::from(text), &HSTRING::from(APP), kind | MB_SETFOREGROUND) };
-    if ask(tr("Remove Smooth from this computer?"), MB_YESNO | MB_ICONQUESTION) != IDYES {
+    if ask(tr("Remove Creative Relab and keep shared settings?"), MB_YESNO | MB_ICONQUESTION) != IDYES {
         return Ok(());
     }
     let to = home().join("smooth.exe");
@@ -130,17 +130,12 @@ pub fn uninstall() -> Done {
             let _ = std::fs::remove_file(f);
         }
     }
-    set_autostart(false)?;
-    let _ = std::fs::remove_file(shortcut());
-    crate::update::clean_beside(&to);
-    util::reg_delete_tree(HKEY_CURRENT_USER, REMOVE);
-    // A folder chosen by a variable may hold more than our files.
-    let ours = std::env::var_os("SMOOTH_HOME").is_none() && util::data_dir().exists();
-    if ours && ask(tr("Delete your settings, notes and lists too?"), MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) == IDYES {
-        let _ = std::fs::remove_dir_all(util::data_dir());
-    } else if ours {
-        smooth_core::store::forget(&util::data_dir());
+    if util::reg_text(HKEY_CURRENT_USER, RUN, APP).is_some_and(|s| s.trim_matches('"').eq_ignore_ascii_case(&to.to_string_lossy())) {
+        set_autostart(false)?;
     }
+    let _ = std::fs::remove_file(shortcut());
+    util::reg_delete_tree(HKEY_CURRENT_USER, REMOVE);
+    // Профиль, списки и оригинал остаются общими даже после удаления мода.
     ask(tr("Smooth has been removed."), MB_OK | MB_ICONINFORMATION);
     if exe() == to {
         // A running program cannot delete itself, so a command does it a moment later:

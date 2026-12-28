@@ -32,7 +32,7 @@ pub struct Pasting {
 }
 /// On the pointer, on its way into another program.
 pub struct Taking {
-    id: u64,
+    source: TakeItem,
     /// What hangs on the pointer, and how large.
     look: Rc<Bitmap>,
     pub size: (f32, f32),
@@ -88,6 +88,20 @@ impl App {
             self.sketch = Some(id);
         } else if let Some(p) = c.small.filter(|_| shot) {
             self.offer(id, p);
+        }
+    }
+    /// A download is complete: offer it, to be opened or dragged away.
+    pub fn downloaded(&mut self, d: smooth_platform::downloads::Download) {
+        if !self.st.cfg.relab.downloads {
+            return;
+        }
+        if self.quiet() || !self.st.cfg.alerts.in_pill {
+            return;
+        }
+        let name = std::path::Path::new(&d.path).file_name().unwrap_or_default().to_string_lossy().into_owned();
+        self.say(&name, &format!("{} · {}", tr("Downloaded"), crate::ui::bytes(d.bytes)));
+        if let Some(t) = &mut self.st.toast {
+            t.to = To::File(d.path);
         }
     }
     pub fn keep(&mut self, k: StashKind) {
@@ -157,6 +171,7 @@ impl App {
     }
     /// Another list: begin at its top.
     pub fn first_clip(&mut self) {
+        self.st.peek = false;
         self.st.clips.clear();
         self.list_clips();
         self.st.selected = self.st.newest();
@@ -185,6 +200,14 @@ impl App {
         let row = if grid { clips::COLS } else { 1 };
         let last = n.saturating_sub(1);
         let on = self.st.clips.get(at).copied();
+        let empty = self.st.drafts.get(&Field::Clips).is_none_or(|t| t.is_empty());
+        if self.st.cfg.relab.preview && k == VK_SPACE && !ctrl && empty && !self.st.clips.is_empty() {
+            self.st.peek = !self.st.peek;
+            self.reveal = true; // the list comes back at the chosen row
+            self.key_used = true; // so no space is typed into the search
+            self.dirty |= topic::VIEW;
+            return true;
+        }
         let to = match k {
             VK_UP if at >= row => at - row,
             // The last row may be a short one.
@@ -383,8 +406,19 @@ impl App {
 
     // Dragging it into another program.
 
-    pub fn take_out(&mut self, id: u64, scale: f32) {
-        let Some(item) = self.st.stash.get(id).cloned() else { return };
+    pub fn take_out(&mut self, source: TakeItem, scale: f32) {
+        let item = match &source {
+            TakeItem::Stash(id) => {
+                let Some(item) = self.st.stash.get(*id).cloned() else { return };
+                item
+            }
+            TakeItem::Download(path) => {
+                if !self.st.cfg.relab.downloads || !self.st.toast.as_ref().is_some_and(|t| matches!(&t.to,To::File(p) if p==path)) {
+                    return;
+                }
+                smooth_core::stash::StashItem { id: 0, at: 0, pinned: false, kind: StashKind::Files(vec![path.clone()]), picture: None }
+            }
+        };
         let load = match &item.kind {
             StashKind::Text(t) | StashKind::Code { code: t, .. } => Load::Text(t.clone()),
             StashKind::Files(f) => Load::Files(f.clone()),
@@ -425,12 +459,12 @@ impl App {
         // Back to the program the user came from, which is often where it goes.
         self.close(true);
         // It is on the pointer now, and no longer in the pill.
-        if let Some(s) = self.st.shot.as_mut().filter(|s| s.id == id) {
+        if let Some(s) = self.st.shot.as_mut().filter(|s| source == TakeItem::Stash(s.id)) {
             s.away = true;
             self.stop_flight();
             self.dirty |= topic::PILL;
         }
-        self.taking = Some(Taking { id, look: Bitmap::new(pw, ph, bgra), size: (w, h), face, at: self.pointer(), when: Instant::now(), speed: 0.0, lean: 0.0 });
+        self.taking = Some(Taking { source, look: Bitmap::new(pw, ph, bgra), size: (w, h), face, at: self.pointer(), when: Instant::now(), speed: 0.0, lean: 0.0 });
         self.aside();
         self.hang();
         if self.run.hands_off || !take::start(&self.link, load) {
@@ -474,7 +508,13 @@ impl App {
     pub fn taken(&mut self, yes: bool) {
         let Some(t) = self.taking.take() else { return };
         self.cancel(Tick::Level);
-        let shot = self.st.shot.filter(|s| s.id == t.id);
+        let shot = self.st.shot.filter(|s| t.source == TakeItem::Stash(s.id));
+        if let TakeItem::Download(path) = t.source {
+            if yes && self.st.toast.as_ref().is_some_and(|n| matches!(&n.to,To::File(p) if p==&path)) {
+                self.st.toast = None;
+                self.dirty |= topic::NOTES;
+            }
+        }
         // A screenshot nobody wanted returns to the pill.
         let back = t.face.filter(|_| shot.is_some() && !yes && !self.motion.flight().is_zero());
         for s in &mut self.screens {

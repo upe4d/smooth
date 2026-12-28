@@ -2,9 +2,13 @@
 //! anything that has to move is declared here and carried out by the compositor.
 use crate::state::*;
 use smooth_compose::{Align, Bitmap, Painter, TextStyle};
-use smooth_core::color::{Color, Palette};
+use smooth_core::color::{rgb, Color, Palette};
+use smooth_core::tasks::Badge;
 use smooth_core::{rect, Rect};
 use std::rc::Rc;
+
+/// Extra margin around app icon sprites so corner notification badges never clip.
+pub const BADGE_PAD: f32 = 3.5;
 
 pub mod g {
     //! Glyphs of Segoe Fluent Icons.
@@ -120,7 +124,7 @@ pub struct Spot {
     /// Can be dragged along the bar.
     pub drag: Option<String>,
     /// Something of the stash that can be dragged into other programs.
-    pub take: Option<u64>,
+    pub take: Option<TakeItem>,
     /// The sprite that gives way when this is pressed.
     pub pic: Option<String>,
 }
@@ -136,9 +140,9 @@ pub struct Sprite {
 }
 #[derive(Clone)]
 pub enum Drawn {
-    Icon(Rc<Bitmap>, f32),
+    Icon(Rc<Bitmap>, f32, Option<Badge>),
     /// Name to take a letter from while there is no icon.
-    Letter(String),
+    Letter(String, Option<Badge>),
     Dot(Color),
     /// The mark of Start.
     Mark,
@@ -146,8 +150,8 @@ pub enum Drawn {
 impl PartialEq for Drawn {
     fn eq(&self, o: &Self) -> bool {
         match (self, o) {
-            (Drawn::Icon(a, x), Drawn::Icon(b, y)) => Rc::ptr_eq(a, b) && x == y,
-            (Drawn::Letter(a), Drawn::Letter(b)) => a == b,
+            (Drawn::Icon(a, x, ba), Drawn::Icon(b, y, bb)) => Rc::ptr_eq(a, b) && x == y && ba == bb,
+            (Drawn::Letter(a, ba), Drawn::Letter(b, bb)) => a == b && ba == bb,
             (Drawn::Dot(a), Drawn::Dot(b)) => a == b,
             (Drawn::Mark, Drawn::Mark) => true,
             _ => false,
@@ -159,6 +163,8 @@ impl PartialEq for Drawn {
 #[derive(Default, Clone)]
 pub struct Out {
     pub spots: Vec<Spot>,
+    /// Full cells, including the spaces between shortcuts and the end of the last row.
+    pub pin_cells: Vec<Rect>,
     /// Where the scrolled part goes and how tall it is.
     pub body: Option<(Rect, f32)>,
     pub caret: Option<Rect>,
@@ -318,13 +324,19 @@ impl<'a, 'p> Ui<'a, 'p> {
         self.edit(a, f, placeholder, size);
     }
     /// The text of a field, its selection, inline IME composition and caret.
-    pub fn edit(&mut self, a: Rect, f: Field, placeholder: &str, size: f32) {
+    pub fn edit(&mut self, mut a: Rect, f: Field, placeholder: &str, size: f32) {
         let empty = Default::default();
         let t = self.st.drafts.get(&f).unwrap_or(&empty);
         let on = self.st.field == Some(f);
         let secret = f == Field::WifiPassword;
         let mask = |s: String| if secret { "•".repeat(s.chars().count()) } else { s };
         let shown = mask(if on { t.display_text() } else { t.text.clone() });
+        // Keep the folder title centred during edits, including selection and IME text.
+        if f == Field::FolderName {
+            let label = if shown.is_empty() { placeholder } else { &shown };
+            let pad = ((a.w - self.p.measure(label, size, 400)) / 2.0).max(0.0);
+            a.cut_left(pad);
+        }
         if shown.is_empty() {
             self.text(placeholder, a, size, 400, self.c.faint);
         }
@@ -401,10 +413,47 @@ pub fn letter(p: &Painter, c: &Palette, name: &str, r: Rect) {
     p.text(&l, r, Ui::style(r.h * 0.5, 600, c.dim, Align::Center));
 }
 
+pub fn draw_badge(p: &Painter, c: &Palette, bounds: Rect, badge: Badge) {
+    // High-contrast crimson red (>= 4.5:1 against white text in both dark and light themes).
+    const BG: Color = rgb(0xdc2626);
+    match badge {
+        Badge::Dot => {
+            let (cx, cy) = (bounds.right() - 5.5, bounds.y + 5.5);
+            p.circle(cx, cy, 5.2, c.solid);
+            p.circle(cx, cy, 4.0, BG);
+        }
+        Badge::Count(n) => {
+            let text = if n > 99 { "99+".to_string() } else { n.to_string() };
+            let h = 14.0f32;
+            let raw_w = match text.len() {
+                1 => h,
+                2 => 18.5,
+                _ => 23.5,
+            };
+            let w = raw_w.min((bounds.w - 3.0).max(h));
+            let q = rect(bounds.right() - w - 1.5, bounds.y + 1.5, w, h);
+            p.fill(q.inset(-1.2, -1.2), (h + 2.4) / 2.0, c.solid);
+            p.fill(q, h / 2.0, BG);
+            let font = if n > 99 { 8.5 } else { 9.5 };
+            p.text(&text, rect(q.x, q.y - 0.5, q.w, q.h), Ui::style(font, 700, Color::WHITE, Align::Center));
+        }
+    }
+}
+
 pub fn draw_sprite(p: &Painter, c: &Palette, d: &Drawn, r: Rect) {
     match d {
-        Drawn::Icon(b, o) => p.image_fit(b, r, *o),
-        Drawn::Letter(n) => letter(p, c, n, r),
+        Drawn::Icon(b, o, badge) => {
+            p.image_fit(b, r.inset(BADGE_PAD, BADGE_PAD), *o);
+            if let Some(badge) = badge {
+                draw_badge(p, c, r, *badge);
+            }
+        }
+        Drawn::Letter(n, badge) => {
+            letter(p, c, n, r.inset(BADGE_PAD, BADGE_PAD));
+            if let Some(badge) = badge {
+                draw_badge(p, c, r, *badge);
+            }
+        }
         Drawn::Dot(col) => p.fill(r, r.h / 2.0, *col),
         // Four drops around a point.
         Drawn::Mark => {

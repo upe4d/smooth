@@ -8,6 +8,7 @@ use smooth_core::edit::TextBox;
 use smooth_core::feeds::{Town, Weather};
 use smooth_core::ics::Event;
 use smooth_core::release::{Release, Version};
+use smooth_core::start::{Folder, StartPins, Tile};
 use smooth_core::stash::{Sort, Stash};
 use smooth_core::store::{OwnEvent, ScreenTime, Todo};
 use smooth_core::tasks::Task;
@@ -26,6 +27,7 @@ pub enum What {
     Island(Island),
     Home,
     Start,
+    StartFolder(u32),
     Code,
     /// What was copied, to choose from.
     Clips,
@@ -61,6 +63,7 @@ pub enum Quick {
 pub enum Menu {
     App(String),
     StartApp(String),
+    StartFolder(u32),
     /// Asks first: many uninstallers do not.
     Uninstall(String),
     File(String),
@@ -78,6 +81,9 @@ pub enum Page {
     General,
     Look,
     Bar,
+    Mod,
+    ModBar,
+    ModPosition,
     Home,
     Search,
     Alerts,
@@ -89,6 +95,11 @@ pub enum Page {
 }
 impl Page {
     pub const ALL: [Page; 11] = [Page::General, Page::Look, Page::Bar, Page::Home, Page::Search, Page::Alerts, Page::Keys, Page::Ai, Page::Feeds, Page::Privacy, Page::About];
+    pub const MODS: [Page; 3] = [Page::Mod, Page::ModBar, Page::ModPosition];
+
+    pub fn is_mod(self) -> bool {
+        Self::MODS.contains(&self)
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -102,6 +113,7 @@ pub enum Tab {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Field {
     Search,
+    FolderName,
     Todo,
     Agenda,
     Timer,
@@ -164,6 +176,10 @@ pub enum Act {
     PrioritizeApp(String),
     Unpin(String),
     StartPin(String, bool),
+    StartTile(Tile),
+    EditFolder(u32),
+    Ungroup(u32),
+    MoveOut(u32, String),
     Uninstall(String),
     HideApp(String),
     ChooseIcon(String),
@@ -189,11 +205,15 @@ pub enum Act {
     Sort(Sort),
     /// Draw on a picture.
     Edit(String),
+    /// Show this picture large, so that text can be taken from it.
+    NextLayout,
+    ReadText(String),
     TodoDone(usize),
     TodoDelete(usize),
     NoteOpen(u32),
     /// Show a thread of T3 Code.
     Agent(String),
+    CodexThread(String),
     NoteDismiss(u32),
     NotesClear,
     CopyCode,
@@ -207,6 +227,7 @@ pub enum Act {
     Session(Session),
     Wifi(bool),
     RefreshWifi,
+    RefreshLimits,
     Bluetooth(bool),
     Connect(String, bool),
     Disconnect,
@@ -229,6 +250,7 @@ pub enum Act {
     Claude(Claude),
     /// Ask for a new version now.
     LookForUpdate,
+    SwitchToOriginal,
     Update,
     ColorPicker,
     Quit,
@@ -275,18 +297,30 @@ pub struct Toast {
     /// Where a click leads.
     pub to: To,
 }
+/// Файл загрузки живёт только в уведомлении. История буфера для него не нужна.
+#[derive(Clone, Debug, PartialEq)]
+pub enum TakeItem {
+    Stash(u64),
+    Download(String),
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum To {
     /// Whoever sent it.
     Sender,
     /// A thread of T3 Code.
     Thread(String),
+    Codex(String),
+    /// A file that was downloaded.
+    File(String),
     Update,
 }
 
 /// What is known about new versions.
 #[derive(Clone, Debug, Default)]
 pub struct Update {
+    /// Версия соседнего оригинала. Базовая версия форка не управляет его обновлениями.
+    pub original: Option<Version>,
     /// The newest one, which may be the one that is running.
     pub release: Option<Release>,
     pub stage: Stage,
@@ -299,17 +333,15 @@ pub enum Stage {
     Rest,
     Looking,
     Fetching(f32),
-    /// In place; this copy is about to end.
-    Ready,
     Failed(String),
 }
 impl Update {
-    /// A version newer than this one.
+    /// Новая версия именно для официального файла.
     pub fn newer(&self) -> Option<&Release> {
-        self.release.as_ref().filter(|r| r.version > Version::own())
+        self.release.as_ref().filter(|r| self.original.is_none_or(|v| r.version > v))
     }
     pub fn busy(&self) -> bool {
-        matches!(self.stage, Stage::Fetching(_) | Stage::Ready)
+        matches!(self.stage, Stage::Fetching(_))
     }
 }
 
@@ -365,6 +397,7 @@ pub struct State {
     pub active: isize,
     pub attention: HashSet<isize>,
     pub tasks: Vec<Task>,
+    pub desktop_id: Option<String>,
     pub order: Vec<String>,
     pub taskbar_pins: Vec<String>,
     /// The same pins as Windows keeps them.
@@ -386,6 +419,7 @@ pub struct State {
     pub in_use: os::privacy::InUse,
 
     pub stats: os::stats::Stats,
+    pub gpu: Option<os::gpu::Gpu>,
     pub cpu: VecDeque<f32>,
     pub traffic: VecDeque<(f32, f32)>,
     pub top: Vec<os::stats::Process>,
@@ -395,6 +429,8 @@ pub struct State {
     pub toast: Option<Toast>,
     /// The threads of T3 Code, once they are known.
     pub agents: Option<Vec<Agent>>,
+    pub replies: Option<Vec<os::codex_results::Reply>>,
+    pub reply_generation: u64,
     pub code: Option<Code>,
     pub shot: Option<Shot>,
     pub volume_until: Option<Instant>,
@@ -423,11 +459,14 @@ pub struct State {
     pub drafts: BTreeMap<Field, TextBox>,
     pub field: Option<Field>,
     pub results: Vec<Hit>,
+    pub start_folder: Option<u32>,
+    pub pin_drag: Option<smooth_core::start::Drag>,
     /// What the list of copied things shows, and which part of them.
     pub clips: Vec<u64>,
     pub sort: Sort,
     /// Which of them, in search, in that list and in the switcher.
     pub selected: usize,
+    pub peek: bool,
     pub screen_day: i64,
     pub wifi_ask: Option<String>,
     pub switch: Vec<isize>,
@@ -457,7 +496,10 @@ impl State {
             active: 0,
             attention: Default::default(),
             agents: None,
+            replies: None,
+            reply_generation: 0,
             tasks: vec![],
+            desktop_id: None,
             order: vec![],
             taskbar_pins: vec![],
             shortcuts: vec![],
@@ -476,6 +518,7 @@ impl State {
             plans: vec![],
             in_use: Default::default(),
             stats: Default::default(),
+            gpu: None,
             cpu: Default::default(),
             traffic: Default::default(),
             top: vec![],
@@ -507,9 +550,12 @@ impl State {
             drafts: Default::default(),
             field: None,
             results: vec![],
+            start_folder: None,
+            pin_drag: None,
             clips: vec![],
             sort: Sort::All,
             selected: 0,
+            peek: false,
             screen_day: 0,
             wifi_ask: None,
             switch: vec![],
@@ -517,6 +563,13 @@ impl State {
             main: 0,
             claude_ready: false,
             autostart: false,
+        }
+    }
+    pub fn replies(&self) -> &[os::codex_results::Reply] {
+        if self.cfg.relab.codex_tasks {
+            self.replies.as_deref().unwrap_or_default()
+        } else {
+            &[]
         }
     }
     pub fn today(&self) -> Date {
@@ -570,7 +623,24 @@ impl State {
         self.apps.iter().find(|a| a.id == id)
     }
     pub fn pins(&self) -> &[String] {
-        self.cfg.bar.pins.as_deref().unwrap_or(&self.taskbar_pins)
+        let r = &self.cfg.relab;
+        r.desktop(self.desktop_id.as_deref()).and_then(|id| r.pins_by_desktop.get(id).map(Vec::as_slice)).or(self.cfg.bar.pins.as_deref()).unwrap_or(&self.taskbar_pins)
+    }
+    pub fn start_pins(&self) -> StartPins {
+        self.cfg.bar.start_pins.clone().unwrap_or_else(|| StartPins::from_bar(self.pins()))
+    }
+    pub fn start_tiles(&self, folder: Option<u32>) -> Vec<Tile> {
+        let Some(pins) = &self.cfg.bar.start_pins else {
+            return self.pins().iter().cloned().map(Tile::App).collect();
+        };
+        if self.cfg.relab.folders {
+            pins.tiles(folder).unwrap_or_default()
+        } else {
+            pins.flat_tiles()
+        }
+    }
+    pub fn start_folder(&self) -> Option<&Folder> {
+        self.cfg.bar.start_pins.as_ref()?.folder(self.start_folder?)
     }
     /// Whether the bar of a screen leaves out what is on the others.
     fn own_only(&self, monitor: isize) -> bool {
@@ -638,6 +708,29 @@ impl State {
     /// Does a program want the user?
     pub fn alert(&self, t: &Task) -> bool {
         t.windows.iter().any(|w| self.attention.contains(w)) || !t.windows.is_empty() && self.t3().is_some_and(|a| a.id == t.id) && self.agents.iter().flatten().any(|a| a.phase.waits())
+    }
+    /// Notification badge for an app on the bar, combining Windows notifications, window title
+    /// unread counts, and flashing attention state.
+    pub fn badge(&self, t: &Task) -> Option<smooth_core::tasks::Badge> {
+        if !self.cfg.relab.badges {
+            return None;
+        }
+        let name = self.app_name(&t.id);
+        let toasts = self
+            .notes
+            .iter()
+            .filter(|n| !self.cfg.alerts.muted.contains(&n.aumid))
+            .filter(|n| self.sender(n) == t.id || !n.aumid.is_empty() && n.aumid.eq_ignore_ascii_case(&t.id) || !n.app.is_empty() && n.app.eq_ignore_ascii_case(&name))
+            .count() as u32;
+        let from_titles = t.windows.iter().filter_map(|h| self.wins.iter().find(|w| w.hwnd == *h)).filter_map(|w| smooth_core::tasks::title_unread(&w.title, &name)).max().unwrap_or(0);
+        let count = toasts.max(from_titles);
+        if count > 0 {
+            Some(smooth_core::tasks::Badge::Count(count))
+        } else if self.alert(t) {
+            Some(smooth_core::tasks::Badge::Dot)
+        } else {
+            None
+        }
     }
     /// The first event starting within the hour, own ones included.
     fn next_event(&self) -> Option<(i64, &str)> {
@@ -715,5 +808,35 @@ mod tests {
         st.now = d.at(23 * 60 + 30);
         st.own = vec![own("Birthday", d.add(1).at(0))];
         assert_eq!(st.next_event(), None);
+    }
+    #[test]
+    fn app_badges_combine_notifications_titles_and_attention() {
+        use smooth_core::tasks::Badge;
+        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None });
+        let chat = Task { id: r"C:\Apps\Zalo\Zalo.exe".into(), windows: vec![10], pinned: true };
+        st.wins.push(os::wins::Win { hwnd: 10, title: "Zalo".into(), aumid: String::new(), exe: chat.id.clone(), pid: 1, minimized: false, monitor: 1 });
+        assert_eq!(st.badge(&chat), None);
+
+        // Flashing window with no count falls back to a dot.
+        st.attention.insert(10);
+        assert_eq!(st.badge(&chat), Some(Badge::Dot));
+
+        // Unread Windows notifications matched by app name produce a count.
+        let note = |id| os::notify::Note { id, app: "Zalo".into(), aumid: "com.zalo.desktop".into(), title: "Hi".into(), body: "Msg".into(), at: 0, face: None, link: None };
+        st.notes = vec![note(1), note(2)];
+        assert_eq!(st.badge(&chat), Some(Badge::Count(2)));
+
+        // Window title count uses max (no double counting).
+        st.wins[0].title = "(5) Zalo".into();
+        assert_eq!(st.badge(&chat), Some(Badge::Count(5)));
+
+        // Muted app ignores toasts, still reflects title count.
+        st.cfg.alerts.muted.push("com.zalo.desktop".into());
+        st.wins[0].title = "Zalo".into();
+        assert_eq!(st.badge(&chat), Some(Badge::Dot));
+
+        // Disabling badges in settings hides everything.
+        st.cfg.relab.badges = false;
+        assert_eq!(st.badge(&chat), None);
     }
 }

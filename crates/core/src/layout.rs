@@ -1,6 +1,6 @@
 //! Where the islands go: side by side, the whole row in the middle of the screen.
 
-use crate::{rect, Rect};
+use crate::{config::Anchor, rect, Rect};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Item<K> {
@@ -13,6 +13,36 @@ pub struct Placed<K> {
     pub kind: K,
     pub x: f32,
     pub w: f32,
+}
+
+/// Preserve the user's order within each group. Only displace the middle when a side needs its space.
+pub fn anchored<K: Copy>(items: &[Item<K>], width: f32, gap: f32, margin: f32, anchor: impl Fn(K) -> Anchor) -> Vec<Placed<K>> {
+    let mut groups = [Vec::new(), Vec::new(), Vec::new()];
+    for item in items {
+        groups[match anchor(item.kind) {
+            Anchor::Left => 0,
+            Anchor::Centre => 1,
+            Anchor::Right => 2,
+        }]
+        .push(*item);
+    }
+    let [left, centre, right] = groups;
+    let span = |group: &[Item<K>]| group.iter().map(|i| i.w + gap).sum::<f32>();
+    let right_x = width - margin - span(&right) + gap;
+    let min = margin + span(&left);
+    let centre_w = span(&centre) - gap;
+    let max = right_x - gap - centre_w;
+    let centre_x = ((width - centre_w) / 2.0).round().clamp(min, max.max(min));
+    let mut out = Vec::with_capacity(items.len());
+    let mut next = margin;
+    for (group, start) in [(left, margin), (centre, centre_x), (right, right_x)] {
+        for item in group {
+            let x = next.max(start);
+            out.push(Placed { kind: item.kind, x, w: item.w });
+            next = x + item.w + gap;
+        }
+    }
+    out
 }
 
 /// A row of islands, centred as a whole.
@@ -36,7 +66,7 @@ pub fn grow<K: Copy + PartialEq>(row: &[Placed<K>], who: K, w: f32, hold: f32, w
     let mut out = vec![new];
     let mut x = new.x;
     for p in row[..at].iter().rev() {
-        x -= gap + p.w;
+        x = (x - gap - p.w).min(p.x);
         if x < margin {
             break;
         }
@@ -44,6 +74,7 @@ pub fn grow<K: Copy + PartialEq>(row: &[Placed<K>], who: K, w: f32, hold: f32, w
     }
     let mut x = new.x + new.w + gap;
     for p in &row[at + 1..] {
+        x = x.max(p.x);
         if x + p.w > width - margin {
             break;
         }
@@ -128,6 +159,27 @@ mod tests {
     }
     fn even(p: &[Placed<char>]) -> bool {
         p.windows(2).all(|w| (w[1].x - w[0].x - w[0].w - 8.0).abs() < 1e-3)
+    }
+    #[test]
+    fn pinned_groups_stay_apart() {
+        let items = [it('s', 160.0), it('p', 200.0), it('a', 340.0), it('b', 60.0)];
+        let place = |w| {
+            anchored(&items, w, 8.0, 8.0, |k| match k {
+                's' => Anchor::Right,
+                'p' => Anchor::Centre,
+                _ => Anchor::Left,
+            })
+        };
+        let r = place(1400.0);
+        assert_eq!(r.iter().map(|p| p.kind).collect::<String>(), "abps");
+        assert_eq!((r[0].x, r[2].x, r[3].x), (8.0, 600.0, 1232.0));
+        let g = grow(&r, 'p', 400.0, 0.5, 1400.0, 8.0, 8.0);
+        assert_eq!((g[0], g[3]), (r[0], r[3]));
+        for w in 800..1800 {
+            let v = place(w as f32);
+            assert!(v.windows(2).all(|p| p[0].x + p[0].w + 8.0 <= p[1].x));
+            assert_eq!(v[3].x + v[3].w, w as f32 - 8.0);
+        }
     }
     #[test]
     fn the_row_is_centred_whatever_is_in_it() {

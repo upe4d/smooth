@@ -1,49 +1,42 @@
-//! Updating. The new version is fetched, checked and tried before anything is replaced. The old file
-//! stays next to it, and that old program watches over the first seconds of the new one: if it does not
-//! start, everything goes back to how it was.
+//! В форке официальный канал обслуживает только Smooth-Original.exe.
+//! Запущенный мод не заменяется и не перезапускается.
 use crate::jobs::{Link, Msg};
-use crate::{guard, win};
 use smooth_core::i18n::tr;
-use smooth_core::release::{self, Memory, Release, LARGEST, REPO};
-use smooth_core::store;
+use smooth_core::release::{self, Release, Version, LARGEST, REPO};
 use smooth_platform::util::{sha256, thread};
 use smooth_platform::web;
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
-use windows::Win32::System::Threading::{CREATE_NEW_PROCESS_GROUP, CREATE_NO_WINDOW, DETACHED_PROCESS};
+use windows::Win32::System::Threading::CREATE_NO_WINDOW;
 
-/// What came of looking for a new version.
+const ORIGINAL: &str = "Smooth-Original.exe";
 pub enum Answer {
-    Newest(Release),
-    /// There is no release, or none this program could use.
+    Newest(Release, Option<Version>),
     Nothing,
     Silence,
 }
 
-/// What is remembered between two runs.
 pub fn memory_file() -> PathBuf {
-    crate::app::file("update.json")
+    crate::app::file("relab-updates.json")
 }
-fn exe() -> PathBuf {
-    std::env::current_exe().unwrap_or_default()
-}
-/// The files next to the program that updating needs: the one to come and the one before.
-fn new(exe: &Path) -> PathBuf {
-    exe.with_extension("new.exe")
-}
-fn old(exe: &Path) -> PathBuf {
-    exe.with_extension("old.exe")
-}
-/// Once nobody needs them any more.
-pub fn clean() {
-    clean_beside(&exe());
-}
-pub fn clean_beside(exe: &Path) {
-    for f in [new(exe), old(exe)] {
-        let _ = std::fs::remove_file(f);
+
+fn sibling(me: &Path) -> Option<PathBuf> {
+    let name = me.file_name()?.to_str()?;
+    // Если кто-то переименовал сам мод, никогда не выбираем его целью обновления.
+    if name.eq_ignore_ascii_case(ORIGINAL) || name.eq_ignore_ascii_case("Smooth-Original.pending.exe") || name.eq_ignore_ascii_case("Smooth-Original.previous.exe") {
+        return None;
     }
+    Some(me.with_file_name(ORIGINAL))
+}
+
+pub fn original() -> Option<PathBuf> {
+    sibling(&std::env::current_exe().ok()?)
+}
+
+pub fn installed() -> Option<Version> {
+    original().and_then(|path| smooth_platform::wins::smooth_version(&path))
 }
 
 /// GitHub shows a private repository only to those who have signed in, and `gh` has, if it is there.
@@ -62,17 +55,20 @@ pub fn look(link: &Link) {
             r => r.map(Some),
         };
         link.send(Msg::Release(match text {
-            Ok(t) => t.and_then(|t| release::read(&t)).map_or(Answer::Nothing, Answer::Newest),
+            Ok(t) => t.and_then(|t| release::read(&t)).map_or(Answer::Nothing, |r| Answer::Newest(r, installed())),
             Err(_) => Answer::Silence,
         }));
     });
 }
 
-/// Fetch it and put it in place. When that has worked, this program only has to end.
-pub fn fetch(link: &Link, r: Release, trial: bool) {
+/// Вызывается только кнопкой установки. Проверка при старте ничего не скачивает.
+pub fn fetch(link: &Link, r: Release) {
     let link = link.clone();
     thread("update", move || {
-        let done = bytes(&link, &r).and_then(|b| replace(&exe(), &b, &r, trial));
+        let done = bytes(&link, &r).and_then(|b| {
+            let me = std::env::current_exe().map_err(|e| e.to_string())?;
+            replace(&me, &b, &r).map(|()| r.version)
+        });
         link.send(Msg::Updated(done));
     });
 }
@@ -98,41 +94,52 @@ fn bytes(link: &Link, r: &Release) -> Result<Vec<u8>, String> {
     Ok(b)
 }
 
-fn replace(exe: &Path, bytes: &[u8], r: &Release, trial: bool) -> Result<(), String> {
-    let (new, old) = (new(exe), old(exe));
-    let write = || {
-        use std::io::Write;
-        let mut f = std::fs::File::create(&new)?;
-        f.write_all(bytes)?;
-        f.sync_all()
-    };
-    // A folder that belongs to administrators, for example.
-    write().map_err(|e| format!("{} {e}", tr("Smooth cannot change its own file:")))?;
-    if says(&new).as_deref() != Some(&format!("{} {}", smooth_core::APP, r.version)) {
-        let _ = std::fs::remove_file(&new);
-        return Err(tr("The new version does not start on this computer").into());
-    }
-    make_room(&old, Duration::from_secs(30));
-    // Windows lets a program that is running be renamed, but not overwritten.
-    let swapped = std::fs::rename(exe, &old).and_then(|_| std::fs::rename(&new, exe).inspect_err(|_| drop(std::fs::rename(&old, exe))));
-    swapped.map_err(|e| format!("{} {e}", tr("Smooth cannot change its own file:")))?;
-    let mut c = Command::new(&old);
-    c.args(["--handover", &std::process::id().to_string(), &r.version.to_string()]).args(trial.then_some("--try"));
-    c.creation_flags(CREATE_NEW_PROCESS_GROUP.0 | DETACHED_PROCESS.0).spawn().map(drop).map_err(|e| {
-        let _ = std::fs::rename(exe, &new);
-        let _ = std::fs::rename(&old, exe);
-        e.to_string()
-    })
+fn protected() -> String {
+    tr("The original file is unavailable or in use").into()
 }
-/// Right after an update the program before it still watches over this one, and Windows keeps the file of whatever is running.
-fn make_room(old: &Path, time: Duration) {
-    let since = Instant::now();
-    while std::fs::remove_file(old).is_err() && old.exists() && since.elapsed() < time {
-        std::thread::sleep(Duration::from_millis(200));
+
+fn replace(me: &Path, bytes: &[u8], r: &Release) -> Result<(), String> {
+    use std::io::Write;
+    let target = sibling(me).ok_or_else(protected)?;
+    let temp = target.with_extension("pending.exe");
+    let previous = target.with_extension("previous.exe");
+    if bytes.len() as u64 != r.size || sha256(bytes) != r.sum {
+        return Err(tr("What arrived is not what was published").into());
     }
+    // Не перезаписываем неизвестные файлы или ссылки с совпадающими именами.
+    let present = target.try_exists().map_err(|e| e.to_string())?;
+    if present && (target.is_symlink() || smooth_platform::wins::smooth_version(&target).is_none_or(|v| v >= r.version)) {
+        return Err(protected());
+    }
+    let mut f = std::fs::OpenOptions::new().write(true).create_new(true).open(&temp).map_err(|e| e.to_string())?;
+    let write = f.write_all(bytes).and_then(|_| f.sync_all());
+    drop(f);
+    let result = (|| {
+        write.map_err(|e| e.to_string())?;
+        if smooth_platform::wins::smooth_version(&temp) != Some(r.version) || says(&temp).as_deref() != Some(&format!("{} {}", smooth_core::APP, r.version)) {
+            return Err(tr("The new version does not start on this computer").into());
+        }
+        if present {
+            if previous.is_symlink() || previous.exists() && smooth_platform::wins::smooth_version(&previous).is_none() {
+                return Err(protected());
+            }
+            let old = std::fs::read(&target).map_err(|e| e.to_string())?;
+            if previous.with_extension("tmp").exists() || previous.with_extension("tmp").is_symlink() {
+                return Err(protected());
+            }
+            // Сохраняем предыдущий оригинал отдельно. Запущенную сборку не затрагиваем.
+            smooth_core::store::write_atomic(&previous, &old).map_err(|e| e.to_string())?;
+        }
+        std::fs::rename(&temp, &target).map_err(|e| e.to_string())
+    })();
+    if result.is_err() {
+        let _ = std::fs::remove_file(temp);
+    }
+    result
 }
+
 /// What a program answers to `--version`, if it does so within a moment.
-fn says(exe: &Path) -> Option<String> {
+pub(super) fn says(exe: &Path) -> Option<String> {
     let mut p = Command::new(exe).arg("--version").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).creation_flags(CREATE_NO_WINDOW.0).spawn().ok()?;
     // Whoever looks for viruses wants to see a new program first, and may take a while.
     let end = wait(&mut p, Duration::from_secs(20));
@@ -156,78 +163,64 @@ fn wait(p: &mut Child, time: Duration) -> Option<bool> {
     }
 }
 
-/// The old program, started under its new name: wait for the running copy to end, start the new one,
-/// and take its place again if it ends badly or never gets anywhere.
-pub fn hand_over(pid: u32, version: &str, args: &[String]) {
-    if !guard::ended(pid, Duration::from_secs(20)) {
-        smooth_platform::wins::end(pid);
-    }
-    let me = exe();
-    // smooth.old.exe → smooth.exe
-    let exe = me.with_extension("").with_extension("exe");
-    if exe == me {
-        return;
-    }
-    let start = || Command::new(&exe).args(args).creation_flags(CREATE_NEW_PROCESS_GROUP.0 | DETACHED_PROCESS.0).spawn();
-    let ok = start().is_ok_and(|mut p| match wait(&mut p, Duration::from_secs(20)) {
-        // Somebody may have closed it already.
-        Some(ok) => ok,
-        None if win::there() => true,
-        None => {
-            let _ = p.kill();
-            false
-        }
-    });
-    if ok {
-        return;
-    }
-    // Its guard may still be busy with the taskbar, so the file can be renamed but not deleted.
-    let _ = std::fs::remove_file(new(&exe));
-    if std::fs::rename(&exe, new(&exe)).and_then(|_| std::fs::rename(&me, &exe)).is_ok() {
-        let mut m: Memory = store::load(&memory_file());
-        m.failed = version.into();
-        let _ = store::save(&memory_file(), &m);
-    }
-    let _ = start();
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     #[test]
-    fn names_of_the_files() {
+    fn original_is_never_the_running_program() {
         let exe = Path::new(r"C:\Some.folder\smooth.exe");
-        assert_eq!(new(exe), Path::new(r"C:\Some.folder\smooth.new.exe"));
-        assert_eq!(old(exe).with_extension("").with_extension("exe"), exe);
+        let orig = sibling(exe).unwrap();
+        assert_eq!(orig, Path::new(r"C:\Some.folder\Smooth-Original.exe"));
+        assert!(sibling(&orig).is_none());
+        assert!(sibling(Path::new("SMOOTH-ORIGINAL.EXE")).is_none());
+        assert!(sibling(&orig.with_extension("pending.exe")).is_none());
+        assert!(sibling(&orig.with_extension("previous.exe")).is_none());
     }
-    /// Two updates in a row: the second one waits for the watch of the first to end.
-    #[test]
-    fn waits_for_a_file_in_use() {
-        use std::os::windows::fs::OpenOptionsExt;
-        let old = std::env::temp_dir().join(format!("smooth-room-{}.exe", std::process::id()));
-        std::fs::write(&old, "the one before").unwrap();
-        let held = std::fs::OpenOptions::new().read(true).share_mode(0).open(&old).unwrap();
-        make_room(&old, Duration::from_millis(100));
-        assert!(old.exists());
-        let t = std::thread::spawn(move || {
-            std::thread::sleep(Duration::from_millis(300));
-            drop(held);
-        });
-        make_room(&old, Duration::from_secs(20));
-        assert!(!old.exists());
-        t.join().unwrap();
-    }
-    /// Something that is not the program must leave the running one alone.
     #[test]
     fn a_wrong_file_changes_nothing() {
-        let dir = std::env::temp_dir().join(format!("smooth-update-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = std::env::temp_dir().join(format!("smooth-companion-test-{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+        std::fs::create_dir(&dir).unwrap();
         let exe = dir.join("smooth.exe");
-        std::fs::write(&exe, "the old one").unwrap();
-        let r = Release { version: release::Version(9, 9, 9), notes: vec![], url: String::new(), api: String::new(), size: 0, sum: String::new(), page: String::new() };
-        assert!(replace(&exe, b"not a program", &r, false).is_err());
-        assert_eq!(std::fs::read_to_string(&exe).unwrap(), "the old one");
-        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
+        let target = sibling(&exe).unwrap();
+        std::fs::write(&exe, b"mod").unwrap();
+        let input = b"not a program";
+        let mut r = Release { version: Version(9, 9, 9), notes: vec![], url: String::new(), api: String::new(), size: input.len() as u64, sum: String::new(), page: String::new() };
+        assert!(replace(&exe, input, &r).is_err());
+        r.sum = sha256(input);
+        assert!(replace(&exe, input, &r).is_err());
+        assert!(!target.exists());
+        std::fs::write(&target, b"unrelated file").unwrap();
+        assert!(replace(&exe, input, &r).is_err());
+        assert_eq!(std::fs::read(&exe).unwrap(), b"mod");
+        assert_eq!(std::fs::read(&target).unwrap(), b"unrelated file");
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 2);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    #[ignore = "Set SMOOTH_VERIFIED_ORIGINAL to the official 0.6.0 Windows binary"]
+    fn install_official_release_without_replacing_mod() {
+        let b = std::fs::read(std::env::var_os("SMOOTH_VERIFIED_ORIGINAL").unwrap()).unwrap();
+        let r = Release {
+            version: Version(0, 6, 0),
+            notes: vec![],
+            url: String::new(),
+            api: String::new(),
+            size: 4145664,
+            sum: "bf679294d0c67624f6a3b18cb7696f0d0abe8dab573194613a09f0adfe42cfc8".into(),
+            page: String::new(),
+        };
+        let dir = std::env::temp_dir().join(format!("smooth-verified-{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+        std::fs::create_dir(&dir).unwrap();
+        let me = dir.join("smooth.exe");
+        let orig = sibling(&me).unwrap();
+        std::fs::write(&me, b"mod").unwrap();
+        let result = replace(&me, &b, &r);
+        assert_eq!(std::fs::read(&me).unwrap(), b"mod");
+        result.unwrap();
+        assert_eq!(sha256(&std::fs::read(&orig).unwrap()), r.sum);
+        assert_eq!(smooth_platform::wins::smooth_version(&orig), Some(r.version));
+        assert!(replace(&me, &b, &r).is_err());
+        assert_eq!(std::fs::read(&me).unwrap(), b"mod");
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

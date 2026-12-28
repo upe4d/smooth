@@ -330,11 +330,15 @@ impl Glass {
         self.visible.get()
     }
     pub fn show(&self) -> Result<()> {
-        self.visible.set(true);
-        self.fade_until.set(None);
-        self.root.SetIsVisible(true)?;
-        fade(&self.root, None, 1.0, Duration::ZERO, Duration::ZERO)?;
+        self.fade_in(Duration::ZERO)?;
         scale(&self.root, None, 1.0, None, Duration::ZERO)
+    }
+    /// Reverse a pending dismissal at its current opacity.
+    pub fn fade_in(&self, time: Duration) -> Result<()> {
+        let fresh = self.fade_until.take().is_none();
+        self.visible.set(true);
+        self.root.SetIsVisible(true)?;
+        fade(&self.root, fresh.then_some(0.0), 1.0, time, Duration::ZERO)
     }
     pub fn hide(&self) -> Result<()> {
         self.visible.set(false);
@@ -377,19 +381,26 @@ impl Glass {
         zoom(&self.root, Some(0.93), 1.0, time)
     }
     pub fn pop_out(&self, time: Duration) -> Result<()> {
+        self.fade_out(time, Duration::ZERO)?;
+        if self.leaving() {
+            zoom(&self.root, None, 0.96, time)?;
+        }
+        Ok(())
+    }
+    /// Keep a moving surface alive through the delay and its final fade.
+    pub fn fade_out(&self, time: Duration, delay: Duration) -> Result<()> {
         if time.is_zero() || !self.visible() {
             return self.hide();
         }
         self.visible.set(false);
-        self.fade_until.set(Some(Instant::now() + time));
-        fade(&self.root, None, 0.0, time, Duration::ZERO)?;
-        zoom(&self.root, None, 0.96, time)
+        self.fade_until.set(Some(Instant::now() + delay + time));
+        fade(&self.root, None, 0.0, time, delay)
     }
     /// On its way out, but still to be seen.
     pub fn leaving(&self) -> bool {
         self.fade_until.get().is_some()
     }
-    /// Finish a `pop_out`. Returns when to call again.
+    /// Finish a fade out. Returns when to call again.
     pub fn tick(&self, now: Instant) -> Result<Option<Instant>> {
         match self.fade_until.get() {
             Some(t) if now >= t => self.hide().map(|_| None),

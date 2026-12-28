@@ -54,12 +54,22 @@ pub fn draw(ui: &mut Ui) {
     let n = plural(st.clips.len() as u64, "item", "items");
     let w = ui.p.measure(&n, 11.5, 400) + 4.0;
     ui.right(&n, foot.cut_right(w), 11.5, 400, c.faint);
-    for (key, what) in [("Enter", tr("Paste")), ("Ctrl + Enter", tr("Only copy")), ("Ctrl + P", tr("Keep")), ("Del", tr("Delete")), ("Esc", tr("Close"))] {
-        let k = foot.cut_left(ui.p.measure(key, 11.0, 600) + 12.0);
+    // With something typed, Space belongs to the search.
+    let space = (st.cfg.relab.preview && !st.clips.is_empty() && st.draft(Field::Clips).is_empty()).then(|| ("Space", if st.peek { tr("Back") } else { tr("Enlarge") }));
+    let hints = space.into_iter().chain([("Enter", tr("Paste")), ("Ctrl + Enter", tr("Only copy")), ("Ctrl + P", tr("Keep")), ("Del", tr("Delete")), ("Esc", tr("Close"))]);
+    // Длинный перевод не должен обрезать последнюю подпись или перекрывать счётчик.
+    let width: f32 = hints.clone().map(|(key, what)| ui.p.measure(key, 11.0, 600) + ui.p.measure(what, 11.5, 400) + 37.0).sum();
+    let (pad, gap, tail) = if width > foot.w { (9.0, 4.0, 10.0) } else { (12.0, 7.0, 18.0) };
+    for (key, what) in hints {
+        let kw = ui.p.measure(key, 11.0, 600) + pad;
+        let w = ui.p.measure(what, 11.5, 400) + tail;
+        if kw + gap + w > foot.w {
+            break;
+        }
+        let k = foot.cut_left(kw);
         ui.p.fill(k, 6.0, c.track);
         ui.center(key, k, 11.0, 600, c.dim);
-        foot.cut_left(7.0);
-        let w = ui.p.measure(what, 11.5, 400) + 18.0;
+        foot.cut_left(gap);
         ui.text(what, foot.cut_left(w), 11.5, 400, c.faint);
     }
 
@@ -73,6 +83,11 @@ pub fn draw(ui: &mut Ui) {
             return;
         }
         return ui.empty(a, g::STASH, tr("Nothing here yet"), tr("What you copy waits here for you"));
+    }
+    if st.peek {
+        if let Some(i) = st.clips.get(st.selected).and_then(|id| st.stash.get(*id)) {
+            return closer(ui, i, a);
+        }
     }
     if grid(st) {
         ui.out.body = Some((a, st.clips.len().div_ceil(COLS) as f32 * CELL));
@@ -155,7 +170,7 @@ fn choice(ui: &mut Ui, i: &StashItem, q: Rect, radius: f32, n: usize) {
     let s = ui.spot(q, &label, radius, Act::Paste(i.id));
     s.role = Role::Radio(on);
     s.alt = Act::Open(What::Menu(Menu::Stash(i.id)));
-    s.take = Some(i.id);
+    s.take = Some(TakeItem::Stash(i.id));
 }
 fn row(ui: &mut Ui, i: &StashItem, r: Rect, n: usize) {
     let (st, c) = (ui.st, ui.c);
@@ -275,7 +290,12 @@ fn closer(ui: &mut Ui, i: &StashItem, a: Rect) {
     let mut row = a.cut_bottom(36.0);
     let mut more = vec![(g::COPY, tr("Only copy"), Act::StashCopy(i.id))];
     match &i.kind {
-        StashKind::Image(p) => more.extend([(g::EDIT, tr("Draw on it"), Act::Edit(p.clone())), (g::FOLDER, tr("Show in folder"), Act::Reveal(p.clone()))]),
+        StashKind::Image(p) => {
+            if ui.st.cfg.relab.ocr {
+                more.push((g::TEXT, tr("Copy the text"), Act::ReadText(p.clone())));
+            }
+            more.extend([(g::EDIT, tr("Draw on it"), Act::Edit(p.clone())), (g::FOLDER, tr("Show in folder"), Act::Reveal(p.clone()))])
+        }
         StashKind::Files(f) => more.extend(f.first().map(|f| (g::FOLDER, tr("Show in folder"), Act::Reveal(f.clone())))),
         StashKind::Text(_) => more.extend(i.link().map(|l| (g::GLOBE, tr("Open link"), Act::Url(l.into())))),
         StashKind::Code { .. } => {}
@@ -319,8 +339,15 @@ fn closer(ui: &mut Ui, i: &StashItem, a: Rect) {
             None if i.link().is_some() => {
                 let (t, w) = (t.trim(), a.w - 24.0);
                 let h = ui.p.height(t, 12.5, 400, w).min(120.0);
-                let mut a = a.center(w, 72.0 + 16.0 + 24.0 + 4.0 + h);
-                tile(ui, i, a.cut_top(72.0).center(72.0, 72.0), 20.0);
+                // For the camera of a phone; without one in reach it is as good a picture as any.
+                let code = ui.st.cfg.relab.qr.then(|| smooth_core::qr::code(t)).flatten();
+                let face = if code.is_some() { (a.h - 44.0 - h).min(w).min(196.0) } else { 72.0 };
+                let mut a = a.center(w, face + 16.0 + 24.0 + 4.0 + h);
+                let q = a.cut_top(face).center(face, face);
+                match &code {
+                    Some(k) => squares(ui, k, q),
+                    None => tile(ui, i, q, 20.0),
+                }
                 a.cut_top(16.0);
                 let site = title(i);
                 ui.center(site.split(['/', '?', '#']).next().unwrap_or(&site), a.cut_top(24.0), 17.0, 600, c.text);
@@ -357,6 +384,15 @@ fn closer(ui: &mut Ui, i: &StashItem, a: Rect) {
         _ => tile(ui, i, a.center(96.0, 96.0), 22.0),
     }
 }
+/// A QR code, always dark on light: many cameras do not read the other way round.
+fn squares(ui: &Ui, (n, dark): &(usize, Vec<bool>), r: Rect) {
+    // Drawn larger than it is shown, so that no light lines come between the squares.
+    const K: usize = 8;
+    let w = n * K;
+    let bgra = (0..w * w).flat_map(|i| if dark[i / w / K * n + i % w / K] { [20, 17, 17, 255] } else { [255; 4] }).collect();
+    ui.p.image(&smooth_compose::Bitmap::new(w as u32, w as u32, bgra), r, 14.0, 1.0);
+    ui.p.stroke(r, 14.0, 1.0, ui.c.line);
+}
 /// A picture as large as fits, but a small one is not blown up much.
 fn framed(ui: &Ui, b: &smooth_compose::Bitmap, a: Rect) {
     let (w, h) = (b.w as f32, b.h as f32);
@@ -367,7 +403,7 @@ fn framed(ui: &Ui, b: &smooth_compose::Bitmap, a: Rect) {
     ui.p.stroke(r, q, 1.0, ui.c.line);
 }
 
-const SHOT_W: f32 = 380.0;
+const SHOT_W: f32 = 424.0;
 const SHOT_PAD: f32 = 10.0;
 const SHOT_FOOT: f32 = 40.0;
 
@@ -395,7 +431,7 @@ pub fn shot(ui: &mut Ui) {
     }
     let s = ui.spot(a, &format!("{}: {}", tr("Screenshot"), tr("Draw on it")), 18.0, Act::Edit(p.into()));
     s.alt = Act::Open(What::Menu(Menu::Stash(i.id)));
-    s.take = Some(i.id);
+    s.take = Some(TakeItem::Stash(i.id));
     // Light over it would only dull the picture.
     s.glow = None;
     let keep = if i.pinned { (g::UNPIN, tr("Unpin")) } else { (g::PIN, tr("Keep")) };
@@ -404,7 +440,11 @@ pub fn shot(ui: &mut Ui) {
         (keep.0, keep.1, Act::StashPin(i.id)),
         (g::FOLDER, tr("Show in folder"), Act::Reveal(p.into())),
         (g::EDIT, tr("Draw on it"), Act::Edit(p.into())),
+        (g::TEXT, tr("Copy the text"), Act::ReadText(p.into())),
     ] {
+        if matches!(&act, Act::ReadText(_)) && !ui.st.cfg.relab.ocr {
+            continue;
+        }
         ui.icon_button(foot.cut_right(36.0).center(34.0, 34.0), glyph, label, act);
     }
     foot.cut_left(8.0);
