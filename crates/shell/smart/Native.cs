@@ -43,7 +43,7 @@ sealed class Native {
             start=sel&65535;end=sel>>16;
             int len=Call(h,13,n+1,ptr);
             if(end>len||start>end||end-start>512)throw new InvalidOperationException();
-            int pos=Math.Max(0,start-65);
+            int pos=Math.Max(0,start-192);
             left=Marshal.PtrToStringUni(ptr+2*pos,end-pos);
             right=end<len?Marshal.PtrToStringUni(ptr+2*end,1):"";
             if(left.Contains("\r") || left.Contains("\n")){

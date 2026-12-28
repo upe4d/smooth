@@ -59,7 +59,7 @@ static class Words {
     }
     public static bool Blocked(string app,bool custom,bool code){
         return Regex.IsMatch(app,@"^(keepass.*|1password|bitwarden|dashlane|lastpass|credentialuibroker|logonui|consent|smooth(-relab|-input)?)$") ||
-          (custom && apps.Contains(app)) || (code && Regex.IsMatch(app,@"^(code(-insiders)?|cursor|devenv|idea64|phpstorm64|webstorm64|pycharm64|rider64|powershell(_ise)?|pwsh|cmd|windowsterminal|conhost|mintty|wezterm-gui|putty|notepad\+\+|sublime_text|codex)$"));
+          (custom && apps.Contains(app)) || (code && Regex.IsMatch(app,@"^(code(-insiders)?|cursor|devenv|idea64|phpstorm64|webstorm64|pycharm64|rider64|powershell(_ise)?|pwsh|cmd|windowsterminal|conhost|mintty|wezterm-gui|putty|notepad\+\+|sublime_text)$"));
     }
     static bool Valid(string s){
         if(common.Contains(s))return true;
@@ -89,13 +89,52 @@ static class Words {
             return b.ToString();
         });
     }
+    // Исправляем только непрерывную цепочку распознанных слов перед курсором.
+    public static string Suffix(string left,bool custom,out string replacement){
+        replacement=null;
+        string result="";
+        int end=left.Length;
+        int start=end;
+        int count=0;
+        var tokens=Regex.Matches(left,@"\S+");
+        for(int i=tokens.Count-1;i>=0 && count<20;i--){
+            var m=tokens[i];
+            if(m.Index==0 && left.Length>=192)break;
+            string gap=left.Substring(m.Index+m.Length,start-m.Index-m.Length);
+            if(gap.Length>1 || gap.Contains("\n") || gap.Contains("\r"))break;
+            string w=m.Value, punctuation="";
+            if(w.Length>1 && ("!?".IndexOf(w[w.Length-1])>=0 || (w.EndsWith(".") && Auto(w,custom)==null))){
+                punctuation=w.Substring(w.Length-1);
+                w=w.Substring(0,w.Length-1);
+            }
+            var next=Auto(w,custom);
+            if(next==null && (count>0 || tokens.Count>1) && Regex.IsMatch(w,@"^[a-zа-я]{1,2}$",RegexOptions.IgnoreCase)){
+                var alt=Flip(w);
+                if(common.Contains(alt.ToLowerInvariant())&&!Valid(w.ToLowerInvariant()) && !(custom && skip.Contains(w.ToLowerInvariant())))next=alt;
+            }
+            // При опечатке меняем только физическую раскладку, не угадываем само слово.
+            if(next==null && !Valid(w.ToLowerInvariant()) && Regex.IsMatch(w,@"^[a-zA-Z;\[\]',.]{5,36}$") && !(custom && skip.Contains(w.ToLowerInvariant()))){
+                string candidate=Flip(w);
+                bool confident=(count>0 || tokens.Count>1) && Regex.IsMatch(w,@"[bcdfghjklmnpqrstvwxz]{5}|[a-z][.;,][a-z]",RegexOptions.IgnoreCase);
+                if(confident && Regex.IsMatch(candidate,@"^[а-яё]+$",RegexOptions.IgnoreCase) && Regex.IsMatch(candidate,@"[аеёиоуыэюя]",RegexOptions.IgnoreCase) &&
+                   !Regex.IsMatch(w,@"\.[a-z]{2,6}$",RegexOptions.IgnoreCase) && !(custom && skip.Contains(candidate.ToLowerInvariant())))next=candidate;
+            }
+            if(next==null)break;
+            if(count>0 && (Regex.IsMatch(next,"[а-яё]",RegexOptions.IgnoreCase)!=Regex.IsMatch(result,"[а-яё]",RegexOptions.IgnoreCase)))break;
+            result=next+punctuation+gap+result;
+            start=m.Index;count++;
+        }
+        if(count==0)return null;
+        replacement=result;
+        return left.Substring(start);
+    }
     public static string Auto(string word,bool custom){
-        if(!Regex.IsMatch(word,@"^(?:[a-zA-Z\[\];',\x60]+|[а-яА-ЯёЁ]+)$") || word.Length>40)return null;
+        if(!Regex.IsMatch(word,@"^(?:[a-zA-Z\[\];',.\x60]+|[а-яА-ЯёЁ]+)$") || word.Length>40)return null;
         var lower=word.ToLowerInvariant();
         string value;
         if(custom && skip.Contains(lower))return null;
         if(custom && replacements.TryGetValue(lower,out value))return value;
-        if(word.Length<3 || Valid(lower))return null;
+        if(word.Length<3 || Valid(lower) || Regex.IsMatch(lower,@"^[a-z]{2,}\.[a-z]{2,}$"))return null;
         var other=Flip(word);
         var target=other.ToLowerInvariant();
         if(custom && skip.Contains(target))return null;

@@ -27,6 +27,8 @@ sealed class Field {
     readonly int lang;
     TextPatternRange range;
     public string word,tail;
+    string automatic;
+    bool chromium;
     public bool selected;
     public static bool test;
     public static string scope;
@@ -49,6 +51,8 @@ sealed class Field {
         element=AutomationElement.FocusedElement;
         if(element==null || !Safe()){return;}
         var control=element.Current.ControlType;
+        chromium=element.Current.FrameworkId=="Chrome";
+        if(chromium && (control!=ControlType.Edit || element.Current.ClassName=="OmniboxViewViews"))return;
         if(control!=ControlType.Edit && control!=ControlType.Document && control!=ControlType.ComboBox){return;}
         if(Regex.IsMatch(element.Current.Name??"","парол|password|passcode|secret|pin code|address and search|адресная строка|одноразов",RegexOptions.IgnoreCase)){return;}
         object raw;
@@ -70,6 +74,10 @@ sealed class Field {
                 word=native.left.Substring(native.left.Length-(native.end-native.start));
             }else{
                 if(action==2 || (action==0 && !string.IsNullOrWhiteSpace(native.right)))return false;
+                if(action==0){
+                    word=Words.Suffix(native.left,flags[7]=='1',out automatic);
+                    return word!=null;
+                }
                 var m=Regex.Match(native.left,@"(?:^|\s)([^\s]{1,60}?)([.!?]?[ \u00a0]?)$");
                 if(!m.Success)return false;
                 word=m.Groups[1].Value;tail=m.Groups[2].Value;
@@ -90,11 +98,30 @@ sealed class Field {
         }else{
             if(action==2){return false;}
             var part=range.Clone();
-            part.MoveEndpointByUnit(TextPatternRangeEndpoint.Start,TextUnit.Character,-65);
-            string left=part.GetText(66);
+            part.MoveEndpointByUnit(TextPatternRangeEndpoint.Start,TextUnit.Character,-192);
+            string left=part.GetText(193);
             var right=range.Clone();
             right.MoveEndpointByUnit(TextPatternRangeEndpoint.End,TextUnit.Character,1);
             if(action==0 && Regex.IsMatch(right.GetText(2),@"\S")){return false;}
+            // Chromium может вернуть текст за пределами contenteditable. Ограничиваем поиск текущим полем.
+            if(chromium){
+                object val;
+                if(!element.TryGetCurrentPattern(ValuePattern.Pattern,out val))return false;
+                string value=((ValuePattern)val).Current.Value;
+                if(string.IsNullOrEmpty(value) || value.Length>8192)return false;
+                int cap=Math.Min(192,value.Length);
+                var bounded=range.Clone();
+                bounded.MoveEndpointByUnit(TextPatternRangeEndpoint.Start,TextUnit.Character,-cap);
+                left=bounded.GetText(cap+1);
+                if(!value.EndsWith(left,StringComparison.Ordinal))return false;
+            }
+            if(action==0){
+                string source=Words.Suffix(left,flags[7]=='1',out automatic);
+                if(source==null)return false;
+                word=source;
+                if(range.MoveEndpointByUnit(TextPatternRangeEndpoint.Start,TextUnit.Character,-source.Length)!=-source.Length)return false;
+                return range.GetText(516)==source;
+            }
             var match=Regex.Match(left,@"(?:^|\s)([^\s]{1,60})([.!?]?[ \u00a0]?)$");
             if(!match.Success){return false;}
             word=match.Groups[1].Value;
@@ -117,11 +144,19 @@ sealed class Field {
         if(action==0 && previous!=null && previous.window==window && word==corrected)return false;
         if(action==3){
             Expire();
+            if(previous!=null && !selected && corrected!=null && corrected.Contains(" ")){
+                if(native!=null && native.left.EndsWith(corrected,StringComparison.Ordinal)){word=corrected;tail="";}
+                if(native==null){
+                    var last=pattern.GetSelection()[0].Clone();
+                    last.MoveEndpointByUnit(TextPatternRangeEndpoint.Start,TextUnit.Character,-corrected.Length);
+                    if(last.GetText(516)==corrected){word=corrected;tail="";range=last;}
+                }
+            }
             if(previous==null || (native!=null?previous.native==null||previous.native.h!=native.h:previous.native!=null||!Automation.Compare(previous.element,element)) || word!=corrected){return false;}
             updated=previous.word;
         }else if(action==4)updated=Words.Translit(word);
         else if(action==5)updated=word==word.ToUpperInvariant()?word.ToLowerInvariant():word.ToUpperInvariant();
-        else if(action==0)updated=Words.Auto(word,flags[7]=='1');
+        else if(action==0)updated=automatic??Words.Auto(word,flags[7]=='1');
         else updated=Words.Flip(word);
         if(string.IsNullOrEmpty(updated) || word==updated || !Safe() || native==null && range.GetText(516)!=word+tail){return false;}
         if(native!=null){
@@ -138,8 +173,15 @@ sealed class Field {
         }
         if(!Safe() || !Automation.Compare(AutomationElement.FocusedElement,element))return false;
         range.Select();
-        var check=pattern.GetSelection();
-        if(check.Length!=1 || check[0].GetText(516)!=word+tail || !Safe() || Program.Input()!=stamp){return false;}
+        // В Chrome и Electron событие выделения асинхронно.
+        bool verified=false;
+        for(int retry=0;retry<7;retry++){
+            if(!Safe() || Program.Input()!=stamp)return false;
+            var check=pattern.GetSelection();
+            if(check.Length==1 && check[0].GetText(516)==word+tail){verified=true;break;}
+            System.Threading.Thread.Sleep(12);
+        }
+        if(!verified || !Safe() || Program.Input()!=stamp)return false;
         if(SendInput((uint)input.Length,input,40)!=input.Length){return false;}
         }
         Forget();

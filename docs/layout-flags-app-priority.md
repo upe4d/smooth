@@ -1,6 +1,6 @@
 # Smooth Creative Relab for Windows x64
 
-[Download the fork](https://github.com/upe4d/smooth/releases/tag/relab-0.6.0-mods.1.2) · [Source credits](MOD_CREDITS.md) · [Original project](https://github.com/fursonek/smooth)
+[Download the fork](https://github.com/upe4d/smooth/releases/tag/relab-0.6.0-mods.1.2.1) · [Source credits](MOD_CREDITS.md) · [Original project](https://github.com/fursonek/smooth)
 
 Unpack the unsigned portable build in a writable folder. Quit any other running copy first. Back up `%LOCALAPPDATA%\Smooth`. Run `Smooth-Relab.exe --try` for a trial alongside the Windows taskbar. Start it without arguments for normal use.
 
@@ -11,6 +11,8 @@ Right-click the bar and choose **Mods**. There is also a link at the bottom of S
 The initial switches cover clicking the layout indicator, notification badges, Start folders, Space preview, on-demand Windows OCR, local QR codes for copied URLs and reduced idle work. Use **Features** to opt into island alignment, per-desktop pins, completed downloads, GPU statistics, unread Codex results or live limits. Codex integrations need a compatible local installation. Live limits can contact the service via the signed-in CLI.
 
 ## Smart layout
+
+Version 1.2.1 checks short phrases in supported text fields and waits for selection updates in Chromium editors.
 
 Open **Mods → Smart layout** and enable the module. It is off by default. The former alternate search results have been removed. Smooth search uses a local word list. External text fields use the bundled Smooth-Input.exe helper. Keep both executables in the same folder.
 
