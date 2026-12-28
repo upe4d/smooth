@@ -258,7 +258,7 @@ mod tests {
         assert!(!restored.bar.show_greeting);
         assert_eq!(restored.bar.keyboard_indicator, KeyboardIndicator::Text);
         assert_eq!(restored.relab, c.relab);
-        restored.relab.layout_search = true;
+        restored.relab.smart_enabled = true;
         save(&d.0, &restored).unwrap();
         assert_eq!(std::fs::read_to_string(&p).unwrap(), updated);
         restored.bar.edge = crate::config::Edge::Bottom;

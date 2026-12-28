@@ -443,6 +443,7 @@ impl App {
                 self.st.color_part = k;
                 self.dirty |= topic::VIEW;
             }
+            Act::SmartRules => crate::smart::open_rules(),
             Act::PasteColor => {
                 let (b, key) = (self.st.color_block, self.st.color_part);
                 let value = match clipboard::read(self.link_host()) {

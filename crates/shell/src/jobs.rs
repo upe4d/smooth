@@ -320,7 +320,7 @@ pub fn wallpapers(link: &Link) {
 }
 
 static QUERY: AtomicU64 = AtomicU64::new(0);
-pub fn files(link: &Link, query: String, layout_search: bool) {
+pub fn files(link: &Link, query: String) {
     let link = link.clone();
     let turn = QUERY.fetch_add(1, SeqCst) + 1;
     thread("files", move || {
@@ -337,17 +337,6 @@ pub fn files(link: &Link, query: String, layout_search: bool) {
                 hits.extend(more);
                 link.send(Msg::Files(query, hits));
                 return;
-            }
-        }
-        if layout_search && hits.is_empty() && current() {
-            if let Some(alt) = smooth_core::search::other_layout(&query) {
-                let mut found = os::files::search(&alt, MAX).unwrap_or_default();
-                if found.len() < MAX && current() {
-                    found.extend(os::files::elsewhere(&alt, MAX - found.len()));
-                }
-                if !found.is_empty() && current() {
-                    link.send(Msg::Files(query, found));
-                }
             }
         }
     });

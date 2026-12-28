@@ -40,6 +40,7 @@ pub fn run(args: &[String]) -> Result<()> {
         gfx.shared.set_locale(smooth_core::i18n::tag());
         let scale: f32 = val("scale").and_then(|s| s.parse().ok()).unwrap_or(1.0);
         let mut st = demo(!has("light"), val("wall"), val("accent").and_then(Color::parse));
+        st.cfg.relab.smart_enabled = has("smart-on");
         if has("custom-colors") {
             let p = st.cfg.relab.appearance.target(None);
             p.transparency = Some(35);
@@ -223,9 +224,9 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         }
         "search-layout" | "search-layout-off" => {
             // Воспроизводимый пример для документации, без пользовательских приложений и истории.
-            st.cfg.relab.layout_search = name == "search-layout";
+
             st.apps[1].name = "Блокнот".into();
-            let query = ",kjryjn";
+            let query = if name == "search-layout" { "блокнот" } else { ",kjryjn" };
             st.drafts.insert(Field::Search, TextBox::new(query));
             st.field = Some(Field::Search);
             st.results = crate::search::results(st, query);

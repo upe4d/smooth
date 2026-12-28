@@ -4,7 +4,7 @@ This independent GPL-3.0 fork starts at [Smooth 0.6.0](https://github.com/furson
 
 | Contributor | Proposal | What this fork uses | Revision |
 | --- | --- | --- | --- |
-| [X1nDi](https://github.com/X1nDi) | [#270 · Find apps and windows typed in the wrong Russian or English keyboard layout](https://github.com/fursonek/smooth/pull/270) | Adapted wrong-layout matching for apps, windows and files | [0d71efc8](https://github.com/fursonek/smooth/commit/0d71efc864f635478cb06f05e2a15333b1468906) |
+| [X1nDi](https://github.com/X1nDi) | [#270 · Find apps and windows typed in the wrong Russian or English keyboard layout](https://github.com/fursonek/smooth/pull/270) | Original search matching in Mods 1.0–1.1, retired in 1.2 | [0d71efc8](https://github.com/fursonek/smooth/commit/0d71efc864f635478cb06f05e2a15333b1468906) |
 | [GrizzlikovOleg](https://github.com/GrizzlikovOleg) | [#1260 · Show the keyboard layout beside the clock](https://github.com/fursonek/smooth/pull/1260) | Click-to-switch idea, with the fork’s own indicator | [e553ad8c](https://github.com/fursonek/smooth/commit/e553ad8c11e1e02e7d3916bc4125eb840b7ea617) |
 | [nowacci](https://github.com/nowacci) | [#1358 · Customizable bar layout, enhanced media player and configurable command aliases](https://github.com/fursonek/smooth/pull/1358) | Three-way bar alignment only | [d0171b2a](https://github.com/fursonek/smooth/commit/d0171b2af08bf3dfee61cafc71c71b6a157de6a4) |
 | [duongnguyen291](https://github.com/duongnguyen291) | [#1346 · Add options to center the Apps island and show notification badges on app icons](https://github.com/fursonek/smooth/pull/1346) | Per-app notification badges | [d84ebdc5](https://github.com/fursonek/smooth/commit/d84ebdc56f2dd354e481ebe6cf04257df3a14b25) |
@@ -22,3 +22,5 @@ This independent GPL-3.0 fork starts at [Smooth 0.6.0](https://github.com/furson
 Creative Relab added the separate Mods navigation and independent controls, a shared profile for both executables, preservation of mod-only settings, an isolated official update target, Windows integration tests, localization and illustrated guides. No upstream endorsement is implied. This fork was developed with AI assistance.
 
 The implementation uses the Windows OCR and graphics APIs, [qrcodegen](https://crates.io/crates/qrcodegen) for local encoding, [rqrr](https://crates.io/crates/rqrr) in tests and [nvml-wrapper](https://crates.io/crates/nvml-wrapper) for optional NVIDIA readings. See [Cargo.lock](../Cargo.lock) for precise versions and the [license](../LICENSE) for distribution terms.
+
+Creative Relab icon and avatar: [PC Care](https://github.com/upe4d/creative-relab-software/tree/main/apps/pc-care/Source).

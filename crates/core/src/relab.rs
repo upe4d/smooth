@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 /// Маркируем сборку отдельно от базовой версии Smooth.
-pub const EDITION: &str = "Creative Relab · Mods 1.1";
+pub const EDITION: &str = "Creative Relab · Mods 1.2";
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -12,7 +12,17 @@ pub struct Relab {
     #[serde(skip_serializing_if = "Appearance::empty")]
     pub appearance: Appearance,
     pub app_priority: bool,
-    pub layout_search: bool,
+    pub smart_enabled: bool,
+    pub smart_auto: bool,
+    pub smart_switch: bool,
+    pub smart_word: bool,
+    pub smart_selection: bool,
+    pub smart_undo: bool,
+    pub smart_translit: bool,
+    pub smart_case: bool,
+    pub smart_dictionary: bool,
+    pub smart_apps: bool,
+    pub smart_code: bool,
     pub click_layout: bool,
     pub placement: bool,
     pub badges: bool,
@@ -35,7 +45,17 @@ impl Default for Relab {
         Self {
             appearance: Appearance::default(),
             app_priority: true,
-            layout_search: true,
+            smart_enabled: false,
+            smart_auto: true,
+            smart_switch: true,
+            smart_word: true,
+            smart_selection: true,
+            smart_undo: true,
+            smart_translit: true,
+            smart_case: true,
+            smart_dictionary: true,
+            smart_apps: true,
+            smart_code: true,
             click_layout: true,
             placement: false,
             badges: true,
@@ -63,10 +83,6 @@ impl Relab {
     /// При первом открытии рабочего стола берём общие значки. Копия появляется только при редактировании.
     pub fn desktop<'a>(&self, id: Option<&'a str>) -> Option<&'a str> {
         id.filter(|key| self.desktop_pins && !key.is_empty())
-    }
-
-    pub fn alternate(&self, text: &str) -> Option<String> {
-        self.layout_search.then(|| crate::search::other_layout(text)).flatten()
     }
 }
 
@@ -98,7 +114,7 @@ mod tests {
         let original: toml::Table = raw.parse().unwrap_or_else(|_| panic!("Invalid config"));
         let before = Config::parse(&raw);
         let mut after = before.clone();
-        after.relab.layout_search ^= true;
+        after.relab.smart_auto ^= true;
         after.relab.desktop_pins ^= true;
         after.relab.gpu ^= true;
         let edited = toml::to_string_pretty(&after).unwrap();
@@ -122,13 +138,9 @@ mod tests {
     }
 
     #[test]
-    fn both_layouts_can_be_disabled() {
-        let mut r = Relab::default();
-        assert_eq!(r.alternate(",kjryjn").as_deref(), Some("блокнот"));
-        assert_eq!(r.alternate("вшысщкв").as_deref(), Some("discord"));
-        r.layout_search = false;
-        assert!(r.alternate(",kjryjn").is_none());
-        assert!(r.alternate("вшысщкв").is_none());
+    fn old_search_switch_migrates() {
+        let r: Relab = toml::from_str("layout_search=true").unwrap();
+        assert!(!r.smart_enabled);
     }
 }
 

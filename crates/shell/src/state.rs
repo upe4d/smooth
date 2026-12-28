@@ -85,6 +85,7 @@ pub enum Page {
     Bar,
     Mod,
     ModBar,
+    Smart,
     ModColors,
     ModPosition,
     Home,
@@ -98,7 +99,7 @@ pub enum Page {
 }
 impl Page {
     pub const ALL: [Page; 11] = [Page::General, Page::Look, Page::Bar, Page::Home, Page::Search, Page::Alerts, Page::Keys, Page::Ai, Page::Feeds, Page::Privacy, Page::About];
-    pub const MODS: [Page; 4] = [Page::Mod, Page::ModBar, Page::ModPosition, Page::ModColors];
+    pub const MODS: [Page; 5] = [Page::Mod, Page::Smart, Page::ModBar, Page::ModPosition, Page::ModColors];
 
     pub fn is_mod(self) -> bool {
         Self::MODS.contains(&self)
@@ -252,6 +253,7 @@ pub enum Act {
     Town(Town),
     ColorBlock(Option<Island>),
     ColorPart(&'static str),
+    SmartRules,
     PasteColor,
     Set(Change),
     Autostart(bool),

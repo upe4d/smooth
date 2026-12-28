@@ -1,16 +1,36 @@
 # Smooth Creative Relab for Windows x64
 
-[Download the fork](https://github.com/upe4d/smooth/releases/tag/relab-0.6.0-mods.1.1) · [Source credits](MOD_CREDITS.md) · [Original project](https://github.com/fursonek/smooth)
+[Download the fork](https://github.com/upe4d/smooth/releases/tag/relab-0.6.0-mods.1.2) · [Source credits](MOD_CREDITS.md) · [Original project](https://github.com/fursonek/smooth)
 
 Unpack the unsigned portable build in a writable folder. Quit any other running copy first. Back up `%LOCALAPPDATA%\Smooth`. Run `Smooth-Relab.exe --try` for a trial alongside the Windows taskbar. Start it without arguments for normal use.
 
-Right-click the bar and choose **Mods**. There is also a link at the bottom of Settings. The **Features**, **Bar**, **Placement** and **Colours** sections have their own navigation.
+Right-click the bar and choose **Mods**. There is also a link at the bottom of Settings. The **Features**, **Smart layout**, **Bar**, **Placement** and **Colours** sections have their own navigation.
 
 ![Separate Mods panel](images/mods-en.png)
 
-The initial switches cover Russian and English layout search, clicking the layout indicator, notification badges, Start folders, Space preview, on-demand Windows OCR, local QR codes for copied URLs and reduced idle work. Use **Features** to opt into island alignment, per-desktop pins, completed downloads, GPU statistics, unread Codex results or live limits. Codex integrations need a compatible local installation. Live limits can contact the service via the signed-in CLI.
+The initial switches cover clicking the layout indicator, notification badges, Start folders, Space preview, on-demand Windows OCR, local QR codes for copied URLs and reduced idle work. Use **Features** to opt into island alignment, per-desktop pins, completed downloads, GPU statistics, unread Codex results or live limits. Codex integrations need a compatible local installation. Live limits can contact the service via the signed-in CLI.
 
-Typing `,kjryjn` finds Блокнот. Typing `вшысщкв` finds Discord. Start and Alt+Tab search both layouts. File search retries in the other layout when the first query returns no results. Text in other applications stays untouched.
+## Smart layout
+
+Open **Mods → Smart layout** and enable the module. It is off by default. The former alternate search results have been removed. Smooth search uses a local word list. External text fields use the bundled Smooth-Input.exe helper. Keep both executables in the same folder.
+
+![Smart layout](images/smart-en.png)
+
+> Russian ЙЦУКЕН and English QWERTY only. Install both layouts in Windows to switch input language. Flags are available for Russia, the US and the UK. Other layouts display a code.
+
+After a pause, the helper checks the last word using a built-in list and available Windows dictionaries. Ctrl + Alt + J fixes the last word, K converts a selection, U undoes the last correction within 15 seconds, T transliterates and L changes case. Each option has its own switch. Hotkeys may conflict with other software.
+
+Open **My rules** and save UTF-8 lines such as `app=example.exe`, `skip=brand` or `ghbdtn=привет`. The helper uses Win32 or UI Automation on the focused field. Recognized password fields are skipped. Exclude sensitive applications with custom controls. No input history is logged or transmitted. The last correction is held briefly for undo. Custom editors, browsers, games and elevated windows may not support replacement.
+
+[More Creative Relab apps](https://tools.crrl.ru/software/)
+
+### Building on Windows x64
+
+The shell build uses the .NET Framework 4.x C# compiler and WPF UI Automation assemblies included with Windows. Run `cargo build --release --locked`. The matching helper is embedded and extracted alongside the main executable when needed. Use a writable directory.
+
+| Placement | Colours |
+| --- | --- |
+| ![Placement](images/placement-en.png) | ![Colour controls](images/settings-modcolors-colors-en.png) |
 
 ## One profile, two executables
 
@@ -68,6 +88,6 @@ You can also drag from overflow onto the bar. Releasing inside overflow before r
 
 ## Checks and boundaries
 
-The Windows x64 build passed 323 default workspace tests. Nine additional opt-in checks passed, including profile migration, all Windows language, GPU and desktop probes, OCR on a sample image, two read-only Codex checks and installing an official executable without replacing the mod. The switch from mod to original and back also ran in a separate trial profile. Both settings files stayed byte-identical across the switch.
+Mods 1.2 passed 326 workspace tests with 13 skipped. The earlier Windows x64 build passed 323 default workspace tests. Nine additional opt-in checks passed, including profile migration, all Windows language, GPU and desktop probes, OCR on a sample image, two read-only Codex checks and installing an official executable without replacing the mod. The switch from mod to original and back also ran in a separate trial profile. Both settings files stayed byte-identical across the switch.
 
 The available Intel adapter exposed load and memory. NVIDIA hardware and switching between multiple live virtual desktops still need hands-on verification. The UI screenshots use sample data. Please omit profile files, clipboard content and account details from public reports.

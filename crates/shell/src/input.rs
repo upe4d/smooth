@@ -939,7 +939,11 @@ impl App {
         }
         let Some(f) = self.st.field else { return };
         self.show_focus(None);
-        self.st.drafts.entry(f).or_default().insert(c.encode_utf8(&mut [0; 4]));
+        let t = self.st.drafts.entry(f).or_default();
+        t.insert(c.encode_utf8(&mut [0; 4]));
+        if matches!(f, Field::Search | Field::Filter) && self.st.cfg.relab.smart_enabled && self.st.cfg.relab.smart_auto {
+            crate::smart::internal(t, &self.st.cfg.relab);
+        }
         self.dirty |= topic::EDIT;
         self.edited(f);
     }
@@ -1395,13 +1399,13 @@ impl App {
     }
     fn filter_switcher(&mut self) {
         let q = self.st.draft(Field::Filter).trim().to_string();
-        let alternate = self.st.cfg.relab.alternate(&q);
+
         let st = &self.st;
         let fits = |h: &isize| {
             let Some(w) = st.wins.iter().find(|w| w.hwnd == *h) else { return false };
             let app = st.owner.get(h).map(|o| st.app_name(o)).unwrap_or_default();
             let found = |text: &str| smooth_core::search::score(text, &app).is_some() || smooth_core::search::score(text, &w.title).is_some();
-            q.is_empty() || found(&q) || alternate.as_deref().is_some_and(found)
+            q.is_empty() || found(&q)
         };
         let v: Vec<isize> = self.switch_all.iter().filter(|h| fits(h)).copied().collect();
         self.st.switch = v;

@@ -17,7 +17,9 @@ impl Feature {
 
 fn features() -> [Feature; 14] {
     [
-        Feature { title: tr("Search in both layouts"), hint: tr(",kjryjn finds Блокнот"), flag: |r| &mut r.layout_search },
+        Feature {
+            title: colors::label("Умная раскладка", "Smart layout"), hint: colors::label("Исправление ввода RU / EN", "Correct RU / EN input"), flag: |r| &mut r.smart_enabled
+        },
         Feature { title: tr("Click to switch layout"), hint: tr("Click the flag or letters"), flag: |r| &mut r.click_layout },
         Feature { title: tr("Island alignment"), hint: tr("Left, centre or right"), flag: |r| &mut r.placement },
         Feature { title: tr("App badges"), hint: tr("Unread notifications"), flag: |r| &mut r.badges },
@@ -35,14 +37,17 @@ fn features() -> [Feature; 14] {
 }
 
 pub(super) fn page(l: &mut List) {
+    cards(l, features(), &[(tr("Search and bar"), 3), (tr("Clipboard and files"), 2), (tr("System and Codex"), 2)]);
+}
+fn cards<const N: usize>(l: &mut List, features: [Feature; N], groups: &[(&str, usize)]) {
     let cfg = &l.ui.st.cfg;
     let mut snapshot = cfg.relab.clone();
     let cols = if l.a.w < 536.0 { 1 } else { 2 };
-    let mut cards = features().into_iter();
-    for (name, rows) in [(tr("Search and bar"), 3), (tr("Clipboard and files"), 2), (tr("System and Codex"), 2)] {
+    let mut cards = features.into_iter();
+    for &(name, rows) in groups {
         l.section(name);
         for _ in 0..rows * 2 / cols {
-            let r = l.a.cut_top(58.0).inset(0.0, 3.0);
+            let r = l.a.cut_top(if N == 10 { 56. } else { 58.0 }).inset(0.0, 3.0);
             let width = (r.w + 8.0) / cols as f32 - 8.0;
             for x in [r.x, r.x + width + 8.0].into_iter().take(cols) {
                 let Some(feature) = cards.next() else { return };
@@ -66,6 +71,52 @@ pub(super) fn page(l: &mut List) {
     }
 }
 
+pub(super) fn notice(l: &mut List, title: &str, detail: &str) {
+    let r = l.a.cut_top(57.).inset(1., 4.);
+    if l.dry {
+        return;
+    }
+    let ui = &mut l.ui;
+    ui.p.stroke(r, 12., 1., ui.c.accent);
+    let mut area = r.inset(12., 5.);
+    ui.text(title, area.cut_top(22.), 13., 600, ui.c.text);
+    ui.text(detail, area, 12., 400, ui.c.dim);
+}
+pub(super) fn smart(l: &mut List) {
+    use colors::label;
+    notice(
+        l,
+        label("Только русский и английский · ЙЦУКЕН / QWERTY", "Russian and English only · ЙЦУКЕН / QWERTY"),
+        label("Для переключения установите обе раскладки в Windows.", "Install both keyboard layouts in Windows to switch between them."),
+    );
+    l.toggle(
+        label("Умная раскладка", "Smart layout"),
+        label("Только доступные текстовые поля. Пароли пропускаются.", "Accessible text fields only. Passwords are skipped."),
+        l.ui.st.cfg.relab.smart_enabled,
+        |c| c.relab.smart_enabled = !c.relab.smart_enabled,
+    );
+    cards(
+        l,
+        [
+            Feature {
+                title: label("Автоисправление", "Auto-correct"), hint: label("После пробела или паузы", "After a space or pause"), flag: |r| &mut r.smart_auto
+            },
+            Feature { title: label("Смена языка", "Switch language"), hint: label("После исправления RU / EN", "After correction"), flag: |r| &mut r.smart_switch },
+            Feature { title: label("Последнее слово", "Last word"), hint: label("Ctrl + Alt + J", "Ctrl + Alt + J"), flag: |r| &mut r.smart_word },
+            Feature { title: label("Выделенный текст", "Selection"), hint: label("Ctrl + Alt + K", "Ctrl + Alt + K"), flag: |r| &mut r.smart_selection },
+            Feature { title: label("Отмена замены", "Undo"), hint: label("Ctrl + Alt + U", "Ctrl + Alt + U"), flag: |r| &mut r.smart_undo },
+            Feature { title: label("Транслитерация", "Transliteration"), hint: label("Ctrl + Alt + T · privet ↔ привет", "Ctrl + Alt + T"), flag: |r| &mut r.smart_translit },
+            Feature { title: label("Смена регистра", "Change case"), hint: label("Ctrl + Alt + L · абв ↔ АБВ", "Ctrl + Alt + L"), flag: |r| &mut r.smart_case },
+            Feature {
+                title: label("Личный словарь", "Dictionary"), hint: label("Замены и слова-исключения", "Custom rules and exclusions"), flag: |r| &mut r.smart_dictionary
+            },
+            Feature { title: label("Исключения программ", "Excluded apps"), hint: label("По имени файла .exe", "By executable name"), flag: |r| &mut r.smart_apps },
+            Feature { title: label("Пропуск редакторов кода", "Skip code editors"), hint: label("Терминалы и IDE", "Terminals and IDEs"), flag: |r| &mut r.smart_code },
+        ],
+        &[(label("Ввод и горячие клавиши", "Typing and shortcuts"), 4), (label("Правила и исключения", "Rules and exclusions"), 1)],
+    );
+    l.button(label("Мои правила", "My rules"), label("Изменения применяются после сохранения", "Changes apply on save"), label("Открыть файл", "Open file"), Act::SmartRules);
+}
 pub(super) fn placement(l: &mut List) {
     let cfg = &l.ui.st.cfg;
     if !cfg.relab.placement {
@@ -146,10 +197,23 @@ mod tests {
             let nav = pages(&spots);
             assert!(Page::MODS.iter().all(|p| nav.contains(p)));
             assert_eq!(nav.iter().filter(|p| !p.is_mod()).copied().collect::<Vec<_>>(), [Page::General]);
+            if page == Page::Smart {
+                let mut count = 0;
+                for spot in spots.iter().filter(|s| matches!(s.role, Role::Toggle(_))) {
+                    let Act::Set(change) = &spot.act else { panic!("Missing smart switch") };
+                    let mut cfg = st.cfg.clone();
+                    change(&mut cfg);
+                    assert_ne!(cfg.relab, st.cfg.relab);
+                    change(&mut cfg);
+                    assert_eq!(cfg, st.cfg);
+                    count += 1;
+                }
+                assert_eq!(count, 11);
+            }
             if page == Page::Mod {
                 assert_eq!(spots.iter().filter(|s| matches!(s.role, Role::Toggle(_))).count(), features().len());
                 for feature in features() {
-                    let control = spots.iter().find(|s| s.label == feature.title).unwrap();
+                    let control = spots.iter().find(|s| s.label == feature.title && matches!(s.role, Role::Toggle(_))).unwrap();
                     let Act::Set(change) = &control.act else { panic!("Missing switch") };
                     let mut cfg = st.cfg.clone();
                     change(&mut cfg);

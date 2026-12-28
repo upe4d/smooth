@@ -112,11 +112,7 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
     if let Some((name, url)) = search::shortcut(q) {
         v.push(hit(&format!("{}: {}", name, words[1..].join(" ")), "", IconRef::Glyph(g::GLOBE), tr("Web"), Act::Url(url), 950));
     }
-    let alternate = st.cfg.relab.alternate(q);
-    let ranked = |name: &str| {
-        let corrected = alternate.as_deref().and_then(|alt| search::score(alt, name)).map(|s| s - 90);
-        search::score(q, name).max(corrected)
-    };
+    let ranked = |name: &str| search::score(q, name);
     for a in &st.apps {
         if let Some(s) = ranked(&a.name) {
             // Something already open or pinned is more likely to be meant.
@@ -166,9 +162,7 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
         v.push(hit(q, tr("Open in the browser"), IconRef::Glyph(g::GLOBE), tr("Web"), Act::Url(u), 940));
     }
     let e = st.cfg.search.engine;
-    if let Some(alt) = alternate.filter(|_| v.is_empty()) {
-        v.push(hit(&alt, &tr("Search with {}").replace("{}", e.name()), IconRef::Glyph(g::KEYBOARD), tr("Web"), Act::Url(e.url(&alt)), 39));
-    }
+
     v.push(hit(q, &tr("Search with {}").replace("{}", e.name()), IconRef::Glyph(g::GLOBE), tr("Web"), Act::Url(e.url(q)), 40));
     sort(&mut v);
     v
@@ -196,20 +190,10 @@ mod tests {
         st
     }
     #[test]
-    fn wrong_layout_search() {
+    fn search_no_longer_substitutes_results() {
         let mut st = state();
         st.apps[0].name = "Discord".into();
         st.apps[1].name = "Блокнот".into();
-        assert_eq!(results(&st, "вшысщкв")[0].title, "Discord");
-        assert_eq!(results(&st, ",kjryjn")[0].title, "Блокнот");
-        assert_eq!(results(&st, "ыщгтв")[0].title, "Sound");
-        assert!(!results(&st, "ыдууз").iter().any(|h| matches!(h.act, Act::Session(_))));
-        let web = results(&st, "ghbdtn");
-        assert_eq!(web[0].title, "ghbdtn");
-        assert_eq!(web[1].title, "привет");
-        st.apps[2].name = "вшысщкв".into();
-        assert_eq!(results(&st, "вшысщкв")[0].title, "вшысщкв");
-        st.cfg.relab.layout_search = false;
         assert!(!results(&st, ",kjryjn").iter().any(|h| h.title == "Блокнот"));
         assert!(!results(&st, "вшысщкв").iter().any(|h| h.title == "Discord"));
         assert!(!results(&st, "ghbdtn").iter().any(|h| h.title == "привет"));

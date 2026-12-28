@@ -15,6 +15,7 @@ mod pick;
 mod render;
 mod search;
 mod sheet;
+mod smart;
 mod state;
 mod surface;
 mod take;

@@ -687,7 +687,7 @@ impl App {
             Tick::Files => {
                 let q = self.st.draft(Field::Search).trim().to_string();
                 if self.st.cfg.search.files && q.chars().count() >= 2 {
-                    jobs::files(&self.link, q, self.st.cfg.relab.layout_search);
+                    jobs::files(&self.link, q);
                 }
             }
             Tick::Towns => {
@@ -2340,6 +2340,9 @@ impl App {
         }
         self.unsaved.config = true;
         self.after(Tick::Save, 400);
+        if was.relab != now.relab && !self.run.trial && !self.run.hands_off {
+            crate::smart::configure(&now.relab);
+        }
         if was.look != now.look || was.general.language != now.general.language {
             if was.look.font != now.look.font {
                 self.gfx.shared.set_family(&now.look.font);
@@ -2511,7 +2514,11 @@ pub fn start(run: Run) -> Result<()> {
         unsafe { CreateDispatcherQueueController(DispatcherQueueOptions { dwSize: size_of::<DispatcherQueueOptions>() as u32, threadType: DQTYPE_THREAD_CURRENT, apartmentType: DQTAT_COM_STA })? };
     // For dragging things onto the bar.
     unsafe { windows::Win32::System::Ole::OleInitialize(None)? };
-    App::new(run)?.main_loop();
+    let mut app = App::new(run)?;
+    if !app.run.trial && !app.run.hands_off {
+        crate::smart::configure(&app.st.cfg.relab);
+    }
+    app.main_loop();
     Ok(())
 }
 

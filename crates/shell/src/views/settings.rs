@@ -27,6 +27,7 @@ fn page(p: Page) -> (char, &'static str) {
         Page::Bar => (g::APPS, tr("Bar")),
         Page::Mod => (g::ADD, tr("Features")),
         Page::ModBar => (g::APPS, tr("Bar")),
+        Page::Smart => (g::KEYBOARD, colors::label("Умная раскладка", "Smart layout")),
         Page::ModColors => (g::BRUSH, tr("Colours")),
         Page::ModPosition => (g::PIN, tr("Placement")),
         Page::Home => (g::HOME, tr("Home panel")),
@@ -47,10 +48,20 @@ pub fn draw(ui: &mut Ui, p: Page) {
     let mut nav = a.cut_left(nav_w).inset(12.0, 14.0);
     let mut top = nav.cut_top(46.0);
     top.cut_left(8.0);
-    mark(ui, top.cut_left(22.0).center(20.0, 20.0));
+    if p.is_mod() {
+        let icon = smooth_compose::Bitmap::new(64, 64, include_bytes!("../../res/relab.bgra").to_vec());
+        ui.p.image(&icon, top.cut_left(30.).center(30., 30.), 8., 1.);
+    } else {
+        mark(ui, top.cut_left(22.0).center(20.0, 20.0));
+    }
     top.cut_left(10.0);
     let mods = p.is_mod();
-    ui.text(if mods { tr("Smooth mods") } else { smooth_core::APP }, top, 15.0, 600, c.text);
+    if mods {
+        ui.text(colors::label("Моды Smooth", "Smooth Mods"), top.cut_top(26.), 15., 600, c.text);
+        ui.text("by Creative Relab", top, 12., 500, c.dim);
+    } else {
+        ui.text(smooth_core::APP, top, 15., 600, c.text);
+    }
     nav.cut_top(6.0);
     // Свой набор разделов для доработок. В штатных настройках остаётся только вход в меню.
     let pages = if mods { &Page::MODS[..] } else { &Page::ALL[..] };
@@ -73,6 +84,9 @@ pub fn draw(ui: &mut Ui, p: Page) {
     }
     let (label, target, icon) = if mods { (tr("Smooth settings"), Page::General, g::BACK) } else { (tr("Mods"), Page::Mod, g::ADD) };
     let entry = nav.cut_bottom(42.0).inset(0.0, 2.0);
+    if mods && nav.h > 42. {
+        ui.button(nav.cut_bottom(40.).inset(0., 2.), Some(g::GLOBE), colors::label("Другие программы", "More apps"), Kind::Quiet, Act::Url("https://tools.crrl.ru/software/".into()));
+    }
     ui.button(entry, Some(icon), label, Kind::Normal, Act::Open(What::Settings(target)));
     ui.p.fill(rect(a.x, a.y + 16.0, 1.0, a.h - 32.0), 0.0, c.line);
     let mut a = a.inset(26.0, 16.0);
@@ -255,9 +269,15 @@ fn rows(l: &mut List, p: Page) {
             }
         }
         Page::Mod => relab::page(l),
+        Page::Smart => relab::smart(l),
         Page::ModColors => colors::page(l),
         Page::ModPosition => relab::placement(l),
         Page::ModBar => {
+            relab::notice(
+                l,
+                colors::label("Флаги доступны для России, США и Великобритании.", "Flags are available for Russia, the US and the UK."),
+                colors::label("Для других раскладок виден код. Щелчок меняет язык из списка Windows.", "Other layouts show a code. Click to cycle through installed Windows layouts."),
+            );
             l.section(tr("Layout and shortcuts"));
             l.pick(
                 tr("Keyboard layout"),
