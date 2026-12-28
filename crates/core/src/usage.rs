@@ -76,7 +76,7 @@ impl Plan {
         // A limit on everything says more than one on a single model.
         let whole: Vec<_> = self.windows.iter().filter(|w| w.label.is_empty()).collect();
         let from = if whole.is_empty() { self.windows.iter().collect() } else { whole };
-        let from = from.into_iter().map(|w| w.current(now));
+        let from = from.into_iter().map(|w| if self.id == "codex" { w.clone() } else { w.current(now) });
         match which {
             Number::Fullest => from.max_by(|a, b| a.used.total_cmp(&b.used)),
             Number::Session => from.min_by_key(|w| w.length),
@@ -221,6 +221,29 @@ pub fn codex(jsonl: &str, seen: i64) -> Option<Plan> {
         }
         (!windows.is_empty()).then(|| Plan { id: "codex".into(), name: "Codex".into(), maker: "Codex".into(), windows, seen, spare: 0 })
     })
+}
+
+/// A fresh account/rateLimits/read response from the official Codex app-server.
+/// Only the account's Codex bucket is used, never a model-specific bucket.
+pub fn codex_live(result: &Value, seen: i64) -> Option<Plan> {
+    let limits = result.pointer("/rateLimitsByLimitId/codex").filter(|v| v.is_object()).or_else(|| result.get("rateLimits").filter(|v| v.is_object()))?;
+    if limits.get("limitId").and_then(Value::as_str).is_some_and(|id| !id.is_empty() && id != "codex") {
+        return None;
+    }
+    let windows: Vec<_> = [("primary", 300.0), ("secondary", 10080.0)]
+        .into_iter()
+        .filter_map(|(key, fallback)| {
+            let w = limits.get(key)?.as_object()?;
+            let v = Value::Object(w.clone());
+            let used = num(&v, &["usedPercent"])?;
+            if !used.is_finite() || !(0.0..=100.0).contains(&used) {
+                return None;
+            }
+            let minutes = num(&v, &["windowDurationMins"]).filter(|n| *n > 0.0).unwrap_or(fallback);
+            Some(Window { label: String::new(), used: used as f32, resets_at: num(&v, &["resetsAt"]).map(secs).unwrap_or(0), length: length(Some(minutes)) })
+        })
+        .collect();
+    (!windows.is_empty()).then(|| Plan { id: "codex".into(), name: "Codex".into(), maker: "Codex".into(), windows, seen, spare: 0 })
 }
 
 /// One of the files in which T3 Code keeps what it knows about a provider.
@@ -432,6 +455,29 @@ mod tests {
         assert_eq!((w.gone(9000), w.gone(-1), w.gone(18000)), (Some(0.5), None, None));
         assert_eq!((win(30.0, 7 * DAY, 7 * DAY).runs_out(5 * DAY), win(9.0, 18000, 18000).runs_out(10), win(50.0, 0, 0).runs_out(5)), (None, None, None));
     }
+    #[test]
+    fn live_codex_uses_the_confirmed_account_bucket() {
+        let v = serde_json::json!({
+            "rateLimits": {"limitId":"other","primary":{"usedPercent":99}},
+            "rateLimitsByLimitId": {
+                "codex":{"limitId":"codex",
+                    "primary":{"usedPercent":19,"windowDurationMins":300,"resetsAt":1798377346},
+                    "secondary":{"usedPercent":3,"windowDurationMins":10080,"resetsAt":1798964146}}
+            }
+        });
+        let p = codex_live(&v, 1798377000).unwrap();
+        assert_eq!(p.id, "codex");
+        assert_eq!(p.seen, 1798377000);
+        assert_eq!(p.windows[0].used, 19.0);
+        assert_eq!(p.windows[0].length, 5 * 3600);
+        assert_eq!(p.windows[1].used, 3.0);
+        assert_eq!(p.windows[1].length, 7 * DAY);
+        assert_eq!(p.windows[1].resets_at, 1798964146);
+        assert_eq!(p.main(Number::Session, 1798378000).unwrap().used, 19.0);
+        assert!(codex_live(&serde_json::json!({"rateLimits":{"limitId":"other","primary":{"usedPercent":5}}}), 1).is_none());
+        assert!(codex_live(&serde_json::json!({"rateLimits":{"primary":null,"secondary":null}}), 1).is_none());
+    }
+
     #[test]
     fn codex_keeps_usage_without_reset_time() {
         let older = r#"{"payload":{"rate_limits":{"primary":{"used_percent":12,"resets_at":400},"secondary":{"used_percent":22,"resets_at":800}}}}"#;

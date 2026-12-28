@@ -28,9 +28,10 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
         }
         What::Widget(i) => match i {
             Island::Memory | Island::Cpu => (340.0, PAD * 2.0 + 30.0 + 92.0 + 34.0 + TOP as f32 * 38.0),
+            Island::Gpu => (360.0, 318.0),
             Island::Network => (340.0, PAD * 2.0 + 30.0 + 150.0 + 66.0),
             Island::Disk => (330.0, PAD * 2.0 + 34.0 + st.stats.disks.len().max(1) as f32 * 72.0 + 40.0),
-            Island::Ai => (404.0, (PAD * 2.0 + 34.0 + if plans(st).next().is_none() { 210.0 } else { plans_height(st) - 10.0 }).min(max).min(620.0)),
+            Island::Ai => (404.0, (PAD * 2.0 + 34.0 + if plans(st).next().is_none() && st.replies().is_empty() { 210.0 } else { plans_height(st) - 10.0 }).min(max).min(620.0)),
             Island::Github => (400.0, 260.0),
             Island::ScreenTime => (350.0, PAD * 2.0 + 40.0 + 60.0 + 118.0 + 8.0 + 6.0 * 38.0),
             Island::Wallpaper => (440.0, 460.0f32.min(max)),
@@ -88,6 +89,35 @@ pub fn draw(ui: &mut Ui, w: &What) {
             }
             ui.p.chart(r, &h, 2.0, load_color(&c, st.stats.cpu), true);
             top(ui, a, false);
+        }
+        Island::Gpu => {
+            let gpu = st.gpu.as_ref();
+            title(ui, &mut a, tr("Graphics card"), "");
+            if let Some(gpu) = gpu {
+                ui.text(&gpu.name, a.cut_top(30.0), 13.0, 600, c.accent);
+                let mem = match (gpu.memory_used, gpu.memory_total) {
+                    (Some(used), Some(total)) => Some(format!("{} / {}", bytes(used), bytes(total))),
+                    (Some(used), None) => Some(bytes(used)),
+                    _ => None,
+                };
+                let power = gpu.power_watts.map(|v| format!("{v:.1} W")).or_else(|| gpu.power_percent.map(|v| format!("{v:.1}%")));
+                for (key, value) in [
+                    (tr("GPU load"), gpu.utilization.map(|v| format!("{v}%"))),
+                    (tr("Video memory"), mem),
+                    (tr("Shared GPU memory"), gpu.shared_used.map(bytes)),
+                    (tr("GPU temperature"), gpu.temperature.map(|v| format!("{v} °C"))),
+                    (tr("Power draw"), power),
+                    (tr("GPU frequency"), gpu.core_clock_mhz.map(|v| format!("{v} MHz"))),
+                    (tr("Memory frequency"), gpu.memory_clock_mhz.map(|v| format!("{v} MHz"))),
+                    (tr("Fan speed"), gpu.fan_percent.map(|v| format!("{v}%"))),
+                ] {
+                    let mut r = a.cut_top(26.0);
+                    ui.text(key, r.cut_left(150.0), 13.0, 400, c.dim);
+                    ui.right(value.as_deref().unwrap_or("—"), r, 13.0, 600, c.text);
+                }
+            } else {
+                ui.text(tr("No GPU readings yet"), a.cut_top(30.0), 13.0, 400, c.dim);
+            }
         }
         Island::Network => {
             title(ui, &mut a, tr("Network"), if st.net.name.is_empty() { tr("Not connected") } else { &st.net.name });
@@ -150,9 +180,15 @@ pub fn draw(ui: &mut Ui, w: &What) {
                 let s = ui.spot(r, &name, 14.0, Act::App(t.id.clone()));
                 s.alt = Act::Open(What::Menu(Menu::App(t.id.clone())));
                 // Скрытую программу тоже можно перенести из списка на панель.
-                s.drag = Some(t.id.clone());
-                s.tip = Some(tr("Drag onto the bar or right-click to show first").into());
-                ui.picture(&IconRef::App(t.id.clone()), rect(r.cx() - 18.0, r.y + 12.0, 36.0, 36.0));
+                if st.cfg.relab.app_priority {
+                    s.drag = Some(t.id.clone());
+                    s.tip = Some(tr("Drag onto the bar or right-click to show first").into());
+                }
+                let icon_r = rect(r.cx() - 18.0, r.y + 12.0, 36.0, 36.0);
+                ui.picture(&IconRef::App(t.id.clone()), icon_r);
+                if let Some(badge) = st.badge(t) {
+                    draw_badge(ui.p, &c, icon_r.inset(-BADGE_PAD, -BADGE_PAD), badge);
+                }
                 ui.center(&name, rect(r.x + 4.0, r.bottom() - 26.0, r.w - 8.0, 18.0), 11.5, 400, c.text);
                 if !t.windows.is_empty() {
                     let col = if st.alert(t) { c.warn } else { c.accent };
@@ -280,19 +316,22 @@ fn plan_height(p: &Plan, now: i64) -> f32 {
     26.0 + HEAD + p.windows.len() as f32 * LIMIT + lines as f32 * LINE + 10.0
 }
 fn plans_height(st: &State) -> f32 {
-    plans(st).map(|p| plan_height(p, utc(st))).sum()
+    let replies = if st.replies().is_empty() { 0.0 } else { 30.0 + st.replies().len() as f32 * 46.0 };
+    replies + plans(st).map(|p| plan_height(p, utc(st))).sum::<f32>()
 }
 
 fn limits(ui: &mut Ui, mut a: Rect) {
     let st = ui.st;
     let gear = rect(a.right() - 26.0, a.y - 3.0, 30.0, 30.0);
+    let refresh = rect(a.right() - 58.0, a.y - 3.0, 30.0, 30.0);
     let what = if st.cfg.ai.count == Count::Left { tr("what is left") } else { tr("what is used") };
     let w = ui.p.measure(tr("AI limits"), 15.0, 600) + 9.0;
-    ui.text(what, rect(a.x + w, a.y + 1.0, a.w - w - 30.0, 24.0), 12.5, 400, ui.c.faint);
+    ui.text(what, rect(a.x + w, a.y + 1.0, a.w - w - 62.0, 24.0), 12.5, 400, ui.c.faint);
     title(ui, &mut a, tr("AI limits"), "");
+    ui.icon_button(refresh, g::REFRESH, tr("Refresh"), Act::RefreshLimits);
     ui.icon_button(gear, g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::Ai)));
     a.cut_top(4.0);
-    if plans(st).next().is_none() {
+    if plans(st).next().is_none() && st.replies().is_empty() {
         let foot = a.cut_bottom(36.0);
         ui.empty(a, g::BOLT, tr("No numbers yet"), tr("Choose where they should come from"));
         ui.button(foot, None, tr("Choose sources"), Kind::Normal, Act::Open(What::Settings(Page::Ai)));
@@ -314,10 +353,18 @@ fn plan(ui: &mut Ui, r: Rect, p: &Plan) {
         None => letter(ui.p, &c, &p.maker, icon),
     }
     h.cut_left(9.0);
-    if now - p.seen > 1800 {
-        let old = tr("Last seen {} ago").replace("{}", &span(now - p.seen));
-        let w = ui.p.measure(&old, 11.5, 400) + 4.0;
-        ui.right(&old, h.cut_right(w), 11.5, 400, c.faint);
+    if (p.id == "codex" && st.cfg.relab.live_limits) || now - p.seen > 1800 {
+        let stale = codex_not_synced(st, p);
+        let key = if p.id != "codex" || !st.cfg.relab.live_limits {
+            "Last seen {} ago"
+        } else if stale {
+            "Not synced · {} ago"
+        } else {
+            "Live · {} ago"
+        };
+        let old = tr(key).replace("{}", &span((now - p.seen).max(0)));
+        let w = (ui.p.measure(&old, 11.5, 400) + 4.0).min((h.w - 75.0).max(0.0));
+        ui.right(&old, h.cut_right(w), 11.5, 400, if stale { c.warn } else { c.faint });
     }
     let w = ui.p.measure(&p.name, 14.0, 600).min(h.w) + 7.0;
     ui.text(&p.name, h.cut_left(w), 14.0, 600, c.text);
@@ -326,7 +373,7 @@ fn plan(ui: &mut Ui, r: Rect, p: &Plan) {
     }
     for w in &p.windows {
         let mut l = q.cut_top(LIMIT);
-        let w = w.current(now);
+        let w = if p.id == "codex" { w.clone() } else { w.current(now) };
         let v = w.used / 100.0;
         let shown = st.cfg.ai.shown(v);
         let mut t = l.cut_top(20.0);
@@ -335,6 +382,7 @@ fn plan(ui: &mut Ui, r: Rect, p: &Plan) {
         let when = match left {
             _ if w.resets_at == 0 => String::new(),
             1.. => tr("resets in {}").replace("{}", &span(left)),
+            _ if p.id == "codex" => tr("Awaiting refresh").into(),
             _ => tr("just reset").into(),
         };
         let long = ui.p.measure(&when, 12.0, 400) + 6.0;
@@ -522,6 +570,17 @@ pub fn body(ui: &mut Ui, w: &What) {
     let st = ui.st;
     let mut a = ui.p.area();
     if *w == What::Widget(Island::Ai) {
+        if !st.replies().is_empty() {
+            ui.text(tr("Codex replies"), a.cut_top(30.0).inset(5.0, 0.0), 13.0, 600, ui.c.dim);
+            for item in st.replies() {
+                let r = a.cut_top(46.0).inset(0.0, 3.0);
+                ui.card(r);
+                let mut line = r.inset(12.0, 0.0);
+                ui.p.icon(g::BOLT, line.cut_left(24.0), 14.0, ui.c.accent);
+                ui.text(&item.title, line, 13.0, 500, ui.c.text);
+                ui.spot(r, &item.title, 12.0, Act::CodexThread(item.id.clone())).tip = Some(tr("Open the conversation").into());
+            }
+        }
         let all: Vec<_> = plans(st).cloned().collect();
         for p in &all {
             let r = a.cut_top(plan_height(p, utc(st)));

@@ -35,7 +35,10 @@ pub enum Msg {
     Tray(os::tray::Event),
     Windows(os::wins::Change),
     Stats(os::stats::Stats, Option<Vec<os::stats::Process>>),
+    Gpu(Option<os::gpu::Gpu>),
     Copied(Copied),
+    Downloaded(os::downloads::Download),
+    CodexReplies(u64, Option<Vec<os::codex_results::Reply>>),
     /// The pointer moves with something dragged out of the stash.
     Dragged,
     /// It has been let go; `true` when somebody took it.
@@ -60,7 +63,7 @@ pub enum Msg {
     /// How much of the new version is here, 0–1.
     Fetched(f32),
     /// It is in place, or what went wrong.
-    Updated(Result<(), String>),
+    Updated(Result<smooth_core::release::Version, String>),
     /// The threads of T3 Code, if they could be read.
     Agents(Option<Vec<Agent>>),
     /// A small picture of the desktop, its colour, and blurred ones for glass, by screen.
@@ -69,6 +72,9 @@ pub enum Msg {
     ChosenIcon(String, String),
     /// Colour under the pointer while picking; `true` when it was clicked.
     Picked(Option<(Color, i32, i32, bool)>),
+    /// The text in a picture, and what was chosen of it.
+    Found(Result<crate::sheet::Found, String>),
+    Read(String),
 }
 
 /// A way back to the interface's thread, which it wakes up.
@@ -198,6 +204,8 @@ fn keep_picture(p: &Pixels, png: Option<&[u8]>, from: &str) -> Option<Copied> {
 pub struct StatsAsk {
     pub disks: bool,
     pub disk_activity: bool,
+    pub network: bool,
+    pub gpu: bool,
     pub top: Option<bool>,
 }
 
@@ -207,11 +215,14 @@ pub fn stats(link: &Link) -> Sender<StatsAsk> {
     let link = link.clone();
     thread("stats", move || {
         let mut s = os::stats::Sampler::default();
+        let mut graphics = None;
+        let mut retry = None;
+
         while let Ok(mut ask) = rx.recv() {
             while let Ok(next) = rx.try_recv() {
                 ask = next;
             }
-            let now = s.sample(ask.disks, ask.disk_activity);
+            let now = s.sample_with(ask.disks, ask.disk_activity, ask.network);
             let list = match ask.top {
                 Some(m) => Some(s.top(6, m)),
                 None => {
@@ -220,6 +231,20 @@ pub fn stats(link: &Link) -> Sender<StatsAsk> {
                 }
             };
             link.send(Msg::Stats(now, list));
+            if ask.gpu {
+                if graphics.is_none() && retry.is_none_or(|t| Instant::now() >= t) {
+                    graphics = os::gpu::GpuMonitor::new();
+                    retry = Some(Instant::now() + Duration::from_secs(60));
+                }
+                let result = graphics.as_ref().and_then(os::gpu::GpuMonitor::sample);
+                if result.is_none() {
+                    graphics = None;
+                }
+                link.send(Msg::Gpu(result));
+            } else {
+                graphics = None;
+                retry = None;
+            }
         }
     });
     tx
@@ -295,7 +320,7 @@ pub fn wallpapers(link: &Link) {
 }
 
 static QUERY: AtomicU64 = AtomicU64::new(0);
-pub fn files(link: &Link, query: String) {
+pub fn files(link: &Link, query: String, layout_search: bool) {
     let link = link.clone();
     let turn = QUERY.fetch_add(1, SeqCst) + 1;
     thread("files", move || {
@@ -311,6 +336,18 @@ pub fn files(link: &Link, query: String) {
             if !more.is_empty() && current() {
                 hits.extend(more);
                 link.send(Msg::Files(query, hits));
+                return;
+            }
+        }
+        if layout_search && hits.is_empty() && current() {
+            if let Some(alt) = smooth_core::search::other_layout(&query) {
+                let mut found = os::files::search(&alt, MAX).unwrap_or_default();
+                if found.len() < MAX && current() {
+                    found.extend(os::files::elsewhere(&alt, MAX - found.len()));
+                }
+                if !found.is_empty() && current() {
+                    link.send(Msg::Files(query, found));
+                }
             }
         }
     });
@@ -382,6 +419,9 @@ fn age(p: &std::path::Path) -> Option<i64> {
 pub struct Found {
     /// A change to local sign-in state can mean a different account.
     pub codex_since: Option<i64>,
+    /// The displayed Codex reading came from a successful live query.
+    pub codex_live: bool,
+    pub live_requested: bool,
     /// Accounts T3 Code knows; `None` when it is not on this PC.
     pub t3: Option<usize>,
     /// The Claude app writes its limits down here.
@@ -405,7 +445,13 @@ pub fn agents(link: &Link) {
     });
 }
 /// Reads the limits the tools left on this computer, and whatever else the settings name.
-pub fn limits(link: &Link, cfg: &smooth_core::config::Ai) {
+pub fn limits(link: &Link, cfg: &smooth_core::config::Ai, live: bool) {
+    limits_impl(link, cfg, false, live);
+}
+pub fn refresh_limits(link: &Link, cfg: &smooth_core::config::Ai, live: bool) {
+    limits_impl(link, cfg, true, live);
+}
+fn limits_impl(link: &Link, cfg: &smooth_core::config::Ai, force: bool, use_live: bool) {
     let (link, cfg) = (link.clone(), cfg.clone());
     thread("limits", move || {
         let f = claude_file();
@@ -416,17 +462,26 @@ pub fn limits(link: &Link, cfg: &smooth_core::config::Ai) {
             all.extend(std::fs::read_to_string(&f).ok().and_then(|t| usage::claude(&t, age(&f)?)));
             all.extend(app.and_then(claude_app));
         }
-        let home = cfg.codex.then(codex_home).flatten();
+        let home = (cfg.codex || use_live).then(codex_home).flatten();
         let codex_since = home.as_ref().and_then(|p| age(&p.join("auth.json")));
+        let mut live_seen = None;
         if let Some(home) = &home {
-            all.extend(codex(home.join("sessions"), codex_since));
+            let (live, online) = if use_live { live_codex(codex_since, force) } else { (None, false) };
+            if online {
+                live_seen = live.as_ref().map(|p| p.seen);
+                all.extend(live);
+            } else {
+                // A failed request must not make an older value look newly fetched.
+                let local = cfg.codex.then(|| codex(home.join("sessions"), codex_since)).flatten();
+                all.extend(live.into_iter().chain(local).max_by_key(|p| p.seen));
+            }
         }
         let files = t3_files();
         let mut t3: Vec<Plan> = files.iter().flatten().filter_map(|f| usage::t3(&std::fs::read_to_string(f).ok()?)).collect();
         // It reads all accounts together, so one that stayed behind was removed there.
         let newest = t3.iter().map(|p| p.seen).max().unwrap_or(0);
         t3.retain(|p| p.seen > newest - 86400);
-        let mut found = Found { codex_since, t3: files.map(|_| t3.len()), claude, own: vec![] };
+        let mut found = Found { codex_since, codex_live: false, live_requested: use_live, t3: files.map(|_| t3.len()), claude, own: vec![] };
         if cfg.t3 {
             all.extend(t3);
         }
@@ -439,6 +494,7 @@ pub fn limits(link: &Link, cfg: &smooth_core::config::Ai) {
             all.extend(own);
         }
         all = usage::merge(all);
+        found.codex_live = live_seen.is_some_and(|seen| all.iter().any(|p| p.id == "codex" && p.seen == seen));
         // Claude and Codex first, accounts of one service together.
         let maker: Vec<String> = all.iter().map(|p| p.maker.clone()).collect();
         all.sort_by_key(|p| match p.id.as_str() {
@@ -483,9 +539,142 @@ fn claude_app(f: Dated) -> Option<Plan> {
     }
     usage::claude_app(&kept.as_ref()?.1, os::util::now())
 }
+pub fn codex_replies(link: &Link, generation: u64) {
+    let link = link.clone();
+    thread("codex-unread", move || {
+        let list = codex_home().and_then(|home| os::codex_results::unread(&home));
+        link.send(Msg::CodexReplies(generation, list));
+    });
+}
 fn codex_home() -> Option<PathBuf> {
     std::env::var_os("CODEX_HOME").filter(|p| !p.is_empty()).map(PathBuf::from).or_else(|| Some(PathBuf::from(std::env::var_os("USERPROFILE")?).join(".codex")))
 }
+/// Locate the official CLI from its absolute WinGet installation path, without invoking a shell.
+/// An explicit absolute SMOOTH_CODEX_EXE path is also supported for other installations.
+fn codex_executable() -> Option<PathBuf> {
+    if let Some(p) = std::env::var_os("SMOOTH_CODEX_EXE").map(PathBuf::from).filter(|p| p.is_absolute() && p.extension().is_some_and(|x| x.eq_ignore_ascii_case("exe")) && p.is_file()) {
+        return Some(p);
+    }
+    const PACKAGE: &str = "OpenAI.Codex_Microsoft.Winget.Source_8wekyb3d8bbwe";
+    let mut paths = Vec::new();
+    for (var, folder) in [("LOCALAPPDATA", "Microsoft/WinGet"), ("ProgramFiles", "WinGet")] {
+        if let Some(root) = std::env::var_os(var) {
+            let root = PathBuf::from(root).join(folder);
+            paths.push(root.join("Packages").join(PACKAGE).join("codex-x86_64-pc-windows-msvc.exe"));
+            paths.push(root.join("Links").join("codex.exe"));
+        }
+    }
+    // Официальный npm устанавливает нативный CLI рядом с обёрткой PowerShell.
+    if let Some(appdata) = std::env::var_os("APPDATA") {
+        let base = PathBuf::from(appdata).join("npm/node_modules/@openai/codex");
+        let (package, triple) = if cfg!(target_arch = "aarch64") { ("codex-win32-arm64", "aarch64-pc-windows-msvc") } else { ("codex-win32-x64", "x86_64-pc-windows-msvc") };
+        for root in [base.join("node_modules/@openai").join(package), base] {
+            let bin = root.join("vendor").join(triple);
+            paths.push(bin.join("bin/codex.exe"));
+            paths.push(bin.join("codex/codex.exe"));
+        }
+    }
+    paths.into_iter().find(|p| p.is_absolute() && p.is_file())
+}
+
+#[derive(Default)]
+struct LiveCodex {
+    since: Option<i64>,
+    attempted: Option<Instant>,
+    finished: Option<Instant>,
+    good: Option<Plan>,
+    online: bool,
+}
+
+/// Serialize requests, cache successes for a minute, and throttle retries after failures.
+/// A manual refresh bypasses the minute cache but is still limited to one request per 3s.
+fn live_codex(since: Option<i64>, force: bool) -> (Option<Plan>, bool) {
+    static CACHE: Mutex<LiveCodex> = Mutex::new(LiveCodex { since: None, attempted: None, finished: None, good: None, online: false });
+    let mut cache = CACHE.lock().unwrap_or_else(|e| e.into_inner());
+    if cache.since != since {
+        *cache = LiveCodex { since, ..Default::default() };
+    }
+    let (last, interval) = if force { (cache.finished, 3) } else { (cache.attempted, 55) };
+    if last.is_some_and(|t| t.elapsed() < Duration::from_secs(interval)) {
+        return (cache.good.clone(), cache.online);
+    }
+    cache.attempted = Some(Instant::now());
+    let fresh = query_codex_live();
+    cache.finished = Some(Instant::now());
+    cache.online = fresh.is_some();
+    if let Some(plan) = fresh {
+        cache.good = Some(plan);
+    } else if since.is_none() {
+        // Without a sign-in marker, do not carry an old account across a failed read.
+        cache.good = None;
+    }
+    (cache.good.clone(), cache.online)
+}
+
+fn query_codex_live() -> Option<Plan> {
+    use serde_json::{json, Value};
+    use std::io::{BufRead, BufReader, Write};
+    use std::os::windows::process::CommandExt;
+    use std::process::{Command, Stdio};
+    use windows::Win32::System::Threading::CREATE_NO_WINDOW;
+    let exe = codex_executable()?;
+    let cwd = std::env::var_os("USERPROFILE").map(PathBuf::from)?;
+    let mut child = Command::new(exe).arg("app-server").current_dir(cwd).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).creation_flags(CREATE_NO_WINDOW.0).spawn().ok()?;
+    let result = (|| {
+        let mut input = child.stdin.take()?;
+        let output = child.stdout.take()?;
+        let (tx, rx) = std::sync::mpsc::sync_channel::<Value>(8);
+        std::thread::Builder::new()
+            .name("codex-limits-output".into())
+            .spawn(move || {
+                for line in BufReader::new(std::io::Read::take(output, 4 * 1024 * 1024)).lines() {
+                    let Ok(line) = line else { break };
+                    if let Ok(value) = serde_json::from_str(&line) {
+                        if tx.send(value).is_err() {
+                            break;
+                        }
+                    }
+                }
+            })
+            .ok()?;
+        let until = Instant::now() + Duration::from_secs(25);
+        let mut send = |value: Value| -> Option<()> {
+            writeln!(input, "{}", value).ok()?;
+            input.flush().ok()
+        };
+        let reply = |id: i64| -> Option<Value> {
+            loop {
+                let left = until.checked_duration_since(Instant::now())?;
+                let msg = rx.recv_timeout(left).ok()?;
+                if msg.get("id").and_then(Value::as_i64) == Some(id) {
+                    return msg.get("result").cloned();
+                }
+            }
+        };
+        send(json!({"id":1,"method":"initialize","params":{
+            "clientInfo":{"name":"smooth-local","title":"Smooth","version":env!("CARGO_PKG_VERSION")},
+            "capabilities":null
+        }}))?;
+        reply(1)?;
+        send(json!({"method":"initialized"}))?;
+        send(json!({"id":2,"method":"account/rateLimits/read"}))?;
+        usage::codex_live(&reply(2)?, os::util::now())
+    })();
+    // We own this process. Always stop the one-shot query, including on timeout or failure.
+    let _ = child.kill();
+    let _ = child.wait();
+    result
+}
+
+#[test]
+#[ignore = "reads quota via a configured local CLI without creating a turn"]
+fn check_live_limits() {
+    assert!(codex_executable().is_some(), "No Codex binary");
+    let info = query_codex_live().expect("No live plan received from the CLI");
+    assert_eq!(info.id, "codex");
+    assert!(!info.windows.is_empty() && info.windows.iter().all(|w| (0.0..=100.0).contains(&w.used)));
+}
+
 fn codex(root: PathBuf, since: Option<i64>) -> Option<Plan> {
     use std::io::{Read, Seek, SeekFrom};
     // Year, month, day: the newest folders are the last ones by name.

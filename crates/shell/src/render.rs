@@ -44,6 +44,13 @@ pub fn run(args: &[String]) -> Result<()> {
         if has("clipboard") {
             st.cfg.bar.toggle_clipboard();
         }
+        if has("align") {
+            use smooth_core::config::Anchor;
+            st.cfg.relab.placement = true;
+            st.cfg.relab.anchors.insert(Island::Apps, Anchor::Left);
+            st.cfg.relab.anchors.insert(Island::Status, Anchor::Right);
+            st.cfg.bar.order.retain(|i| matches!(i, Island::Apps | Island::Pill | Island::Status | Island::Clipboard | Island::ShowDesktop));
+        }
         if let Some(layout) = val("layout") {
             st.keyboard = os::keyboard::from_language_id(match layout {
                 "ru" => 0x0419,
@@ -110,7 +117,7 @@ pub fn run(args: &[String]) -> Result<()> {
 }
 
 fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
-    let page = |s: &str| Page::ALL.into_iter().find(|p| format!("{p:?}").to_lowercase() == s);
+    let page = |s: &str| Page::ALL.into_iter().chain(Page::MODS).find(|p| format!("{p:?}").to_lowercase() == s);
     let island = |s: &str| Island::ALL.iter().copied().find(|i| format!("{i:?}").to_lowercase() == s);
     Some(vec![match name {
         "bar" => return Some(vec![]),
@@ -150,7 +157,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             }
             return Some(vec![]);
         }
-        "clips-demo" => {
+        "clips-demo" | "clips-qr" | "clips-zoom" => {
             st.stash = Default::default();
             let lines = if smooth_core::i18n::language_code() == "ru" {
                 ["Проверить макеты в светлой теме", "https://github.com/fursonek/smooth", "Встреча в пятницу в 15:00", "Отправить фотографии с прогулки", "Наброски для новой панели"]
@@ -164,6 +171,10 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             st.field = Some(Field::Clips);
             st.clips = st.stash.find("", st.sort);
             st.selected = st.newest();
+            if name != "clips-demo" {
+                st.selected = st.clips.iter().position(|id| st.stash.get(*id).is_some_and(|i| i.link().is_some())).unwrap_or(0);
+                st.peek = name == "clips-zoom";
+            }
             What::Clips
         }
         "home" => What::Home,
@@ -177,6 +188,43 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             What::Home
         }
         "start" => What::Start,
+        "start-folders" | "start-folder" | "start-rename" => {
+            use smooth_core::start::Tile;
+            let mut pins = st.start_pins();
+            let app = |i: usize| Tile::App(st.taskbar_pins[i].clone());
+            pins.group(&app(2), &app(1), tr("Apps"));
+            pins.group(&app(3), &Tile::Folder(1), tr("Apps"));
+            st.cfg.bar.start_pins = Some(pins);
+            if name != "start-folders" {
+                st.start_folder = Some(1);
+            }
+            if name == "start-rename" {
+                let mut field = TextBox::new(tr("Apps"));
+                field.select_all();
+                st.field = Some(Field::FolderName);
+                st.drafts.insert(Field::FolderName, field);
+            }
+            What::Start
+        }
+        "start-new-folder" | "start-insert" => {
+            use smooth_core::start::{Drag, Tile, Zone};
+            let mut d = Drag::new(&st.start_pins(), None, &Tile::App(st.taskbar_pins[3].clone()))?;
+            d.aim(Some(if name == "start-new-folder" { Zone::Over(1) } else { Zone::Between(1) }), false);
+            d.arm();
+            st.pin_drag = Some(d);
+            What::Start
+        }
+        "search-layout" | "search-layout-off" => {
+            // Воспроизводимый пример для документации, без пользовательских приложений и истории.
+            st.cfg.relab.layout_search = name == "search-layout";
+            st.apps[1].name = "Блокнот".into();
+            let query = ",kjryjn";
+            st.drafts.insert(Field::Search, TextBox::new(query));
+            st.field = Some(Field::Search);
+            st.results = crate::search::results(st, query);
+            st.selected = 0;
+            What::Start
+        }
         "search" => {
             st.drafts.insert(Field::Search, TextBox::new("no"));
             st.field = Some(Field::Search);
@@ -283,6 +331,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         "power" => What::Quick(Quick::Power),
         "weather" => What::Weather,
         "menu" => What::Menu(Menu::App("Notes".into())),
+        "menu-bar" => What::Menu(Menu::Bar),
         "menu-start" => What::Menu(Menu::StartApp("Notes".into())),
         "menu-language" => What::Menu(Menu::Language),
         "menu-uninstall" => What::Menu(Menu::Uninstall("Notes".into())),
@@ -300,6 +349,10 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                 let soon = Instant::now() + Duration::from_secs(60);
                 match mode {
                     "toast" => st.toast = st.notes.first().map(|n| Toast { note: n.clone(), until: soon, to: To::Sender }),
+                    "download" => {
+                        let note = os::notify::Note { title: "win.ini".into(), body: format!("{} · 2.4 MB", smooth_core::i18n::tr("Downloaded")), aumid: String::new(), ..st.notes[0].clone() };
+                        st.toast = Some(Toast { note, until: soon, to: To::File(r"C:\Windows\win.ini".into()) })
+                    }
                     "agent" => st.agents = Some(vec![agent("Dark theme for the settings", Phase::Question)]),
                     "agents" => st.agents = Some(vec![agent("Dark theme for the settings", Phase::Working), agent("Release notes", Phase::Working)]),
                     "code" => {}
@@ -457,7 +510,7 @@ fn new_version(newer: bool) -> Update {
     let item = |t: &str| Note::Item(t.into());
     let notes = vec![
         Note::Head("New".into()),
-        item("Smooth updates itself: the pill tells when there is a new version, one click brings it."),
+        item("Updates install beside Creative Relab. Both editions use the same settings."),
         item("Windows can be moved to another screen by dragging their preview."),
         Note::Head("Better".into()),
         item("Alt+Tab lays windows out wider than tall."),
@@ -465,7 +518,7 @@ fn new_version(newer: bool) -> Update {
     ];
     let version = if newer { Version(own.0, own.1 + 1, 0) } else { own };
     let release = Release { version, notes, url: String::new(), api: String::new(), size: 1, sum: String::new(), page: String::new() };
-    Update { release: Some(release), stage: Stage::Rest, looked: Some(Date::new(2026, 5, 14).at(16 * 60)) }
+    Update { original: Some(own), release: Some(release), stage: Stage::Rest, looked: Some(Date::new(2026, 5, 14).at(16 * 60)) }
 }
 
 fn agent(title: &str, phase: Phase) -> Agent {
@@ -514,6 +567,15 @@ pub fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect) -> Out {
             p.inner(rect(r.x, r.y, r.w, h), |p| {
                 let mut ui = Ui::new(p, st, ctx);
                 views::body(&mut ui, w);
+                if let Some(d) = st.pin_drag.as_ref().filter(|d| d.folder.is_some() == matches!(w, What::StartFolder(_))) {
+                    for (i, tile) in d.tiles.iter().enumerate() {
+                        if i != d.from {
+                            if let Some(&r) = ui.out.pin_cells.get(d.position(i)) {
+                                views::start::paint_tile(&ui, r, tile, d.preview(i));
+                            }
+                        }
+                    }
+                }
                 let o = ui.out;
                 if let Some((r, q)) = o.ring {
                     p.stroke(r, q, 2.0, st.pal.accent);
@@ -572,6 +634,15 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], name: &str, scale: f32) -> Re
                 let r = rect(40.0, 40.0, w - 80.0, h - 80.0);
                 glass(p, st, r, views::radius(x, r.h));
                 view(p, st, ctx, x, r);
+                if let Some(f) = st.start_folder().filter(|_| *x == What::Start) {
+                    let sheet = What::StartFolder(f.id);
+                    let (w, h) = views::start::folder_size(st, ctx);
+                    let folder = r.center(w, h);
+                    let radius = views::radius(&sheet, h);
+                    p.fill(folder, radius, st.pal.tint.0.alpha(1.0));
+                    glass(p, st, folder, radius);
+                    view(p, st, ctx, &sheet, folder);
+                }
             }
         }
     })?;
@@ -587,6 +658,7 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     cfg.feeds.github = "ada".into();
     cfg.bar.hidden_apps = vec!["Hidden".into()];
     let mut st = State::new(cfg, os::util::SystemLook { dark, transparency: true, animations: true, h24: true, language: "en", accent: None });
+    st.update.original = Some(Version::own());
     let day = Date::new(2026, 5, 14);
     (st.now, st.day) = (day.at(16 * 60 + 29), day);
     st.user = "Ada Nowak".into();

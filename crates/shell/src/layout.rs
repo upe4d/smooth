@@ -16,7 +16,7 @@ pub const STRIP: f32 = bar::PILL_H + MARGIN * 2.0 - 4.0;
 /// Places in units of the interface, on a screen of `w`×`h` such units. Fills in `ctx.apps`.
 /// `grown`: an island that has turned into a panel of that size; the others make room for it.
 pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f32, f32))>) -> Vec<(Island, Rect)> {
-    let order = &st.cfg.bar.order;
+    let order = st.cfg.visible_order();
     let mid = order.iter().position(|i| *i == Island::Pill).unwrap_or(0);
     // Убираем только пустую капсулу. Для событий и раскрытых панелей сохраняем её место в порядке островков.
     let show_pill = st.cfg.bar.show_greeting || matches!(grown, Some((Island::Pill, _))) || st.pill() != Pill::Idle;
@@ -43,8 +43,8 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
         i.w = bar::size(st, sh, *ctx, Island::Apps).0;
     }
     // At the end of the row, the button for the desktop goes to the corner, where Windows has its own. The rest stays in the middle.
-    let corner = items.pop_if(|i| i.kind == Island::ShowDesktop).map(|i| Placed { kind: i.kind, x: (ctx.w - MARGIN - i.w).floor(), w: i.w });
-    let mut placed = row(&items, ctx.w, GAP);
+    let corner = items.pop_if(|i| !st.cfg.relab.placement && i.kind == Island::ShowDesktop).map(|i| Placed { kind: i.kind, x: (ctx.w - MARGIN - i.w).floor(), w: i.w });
+    let mut placed = if st.cfg.relab.placement { smooth_core::layout::anchored(&items, ctx.w, GAP, MARGIN, |i| st.cfg.relab.anchor(i)) } else { row(&items, ctx.w, GAP) };
     let corner = corner.filter(|c| {
         let room = placed.last().is_none_or(|p| p.x + p.w + GAP <= c.x);
         if !room {

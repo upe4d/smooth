@@ -16,6 +16,7 @@ macro_rules! choice {
 }
 
 choice!(Edge { Bottom, Top });
+choice!(Anchor { Centre, Left, Right });
 choice!(
     /// Which open apps the bar of a screen shows, when there is one on every screen. `MainAndOwn`: all of them on the
     /// main one, elsewhere those with a window there. `Own`: on each those with a window there; pins stay on the main one.
@@ -110,6 +111,7 @@ pub enum Island {
     Tray,
     ShowDesktop,
     Clipboard,
+    Gpu,
 }
 
 impl Island {
@@ -128,6 +130,7 @@ impl Island {
         Island::Tray,
         Island::ShowDesktop,
         Island::Clipboard,
+        Island::Gpu,
     ];
     /// The pill and the apps are the bar itself; the rest can be switched off.
     pub fn fixed(self) -> bool {
@@ -148,6 +151,7 @@ pub struct Config {
     pub games: Games,
     pub feeds: Feeds,
     pub ai: Ai,
+    pub relab: crate::relab::Relab,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -212,7 +216,8 @@ pub struct Bar {
     pub pins: Option<Vec<String>>,
     pub hidden_apps: Vec<String>,
     pub icons: BTreeMap<String, String>,
-    pub start_pins: Option<Vec<String>>,
+    /// Start follows the bar until its first edit.
+    pub start_pins: Option<crate::start::StartPins>,
     /// Persistent notification icon identities, in the order they were pinned.
     pub tray_pins: Vec<String>,
 }
@@ -456,9 +461,24 @@ impl Config {
             games: section(&t, "games"),
             feeds: section(&t, "feeds"),
             ai: section(&t, "ai"),
+            relab: section(&t, "relab"),
         };
         c.repair();
         c
+    }
+    /// Дополнительный датчик не меняет порядок остальных блоков в профиле.
+    pub fn visible_order(&self) -> Vec<Island> {
+        let mut order = self.bar.order.clone();
+        order.retain(|i| *i != Island::Gpu);
+        if (self.relab.codex_tasks || self.relab.live_limits) && !order.contains(&Island::Ai) {
+            let at = order.iter().position(|i| *i == Island::ShowDesktop).unwrap_or(order.len());
+            order.insert(at, Island::Ai);
+        }
+        if self.relab.gpu {
+            let at = order.iter().position(|i| *i == Island::ShowDesktop).unwrap_or(order.len());
+            order.insert(at, Island::Gpu);
+        }
+        order
     }
     /// Does anything need the notifications of other programs? If not, nobody reads them.
     pub fn reads_notifications(&self) -> bool {
@@ -471,6 +491,9 @@ impl Config {
         }
         let mut seen = std::collections::HashSet::new();
         self.bar.order.retain(|i| seen.insert(*i));
+        if let Some(pins) = &mut self.bar.start_pins {
+            pins.repair();
+        }
         for (must, at) in [(Island::Pill, self.bar.order.len() / 2), (Island::Status, 0), (Island::Apps, usize::MAX)] {
             if !self.bar.order.contains(&must) {
                 self.bar.order.insert(at.min(self.bar.order.len()), must);

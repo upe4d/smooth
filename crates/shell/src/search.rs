@@ -67,9 +67,9 @@ pub fn with_app(st: &State, id: &str) -> [Vec<(char, &'static str, Act)>; 3] {
         run.push((g::SETTINGS, tr("App settings"), Act::Url(format!("ms-settings:appsfeatures-app?{family}"))));
     }
     let mut v = vec![];
-    let start = crate::views::start::pinned(st).iter().any(|p| p == id);
-    v.push(if start { (g::UNPIN, tr("Unpin from Start"), Act::StartPin(id.into(), false)) } else { (g::PIN, tr("Pin to Start"), Act::StartPin(id.into(), true)) });
     let bar = st.pins().iter().any(|p| p == id);
+    let start = st.cfg.bar.start_pins.as_ref().map_or(bar, |pins| pins.contains(id));
+    v.push(if start { (g::UNPIN, tr("Unpin from Start"), Act::StartPin(id.into(), false)) } else { (g::PIN, tr("Pin to Start"), Act::StartPin(id.into(), true)) });
     v.push(if bar { (g::UNPIN, tr("Unpin from the bar"), Act::Unpin(id.into())) } else { (g::PIN, tr("Pin to the bar"), Act::Pin(id.into())) });
     let gone = match st.app(id).map_or(&Remove::No, |a| &a.remove) {
         Remove::No => vec![],
@@ -112,15 +112,21 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
     if let Some((name, url)) = search::shortcut(q) {
         v.push(hit(&format!("{}: {}", name, words[1..].join(" ")), "", IconRef::Glyph(g::GLOBE), tr("Web"), Act::Url(url), 950));
     }
+    let alternate = st.cfg.relab.alternate(q);
+    let ranked = |name: &str| {
+        let corrected = alternate.as_deref().and_then(|alt| search::score(alt, name)).map(|s| s - 90);
+        search::score(q, name).max(corrected)
+    };
     for a in &st.apps {
-        if let Some(s) = search::score(q, &a.name) {
+        if let Some(s) = ranked(&a.name) {
             // Something already open or pinned is more likely to be meant.
             let known = st.tasks.iter().any(|t| t.id == a.id) as i32 * 25;
             v.push(app_hit(st, &a.id, s + known));
         }
     }
-    let commands: [(&'static str, char, Act); 13] = [
+    let commands: [(&'static str, char, Act); 14] = [
         ("Settings", g::SETTINGS, Act::Open(What::Settings(Page::General))),
+        ("Mods", g::ADD, Act::Open(What::Settings(Page::Mod))),
         ("Lock", g::LOCK, Act::Session(Session::Lock)),
         ("Sleep", g::MOON, Act::Session(Session::Sleep)),
         ("Restart", g::RESTART, Act::Session(Session::Restart)),
@@ -138,18 +144,19 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
         if name == "Weather" && st.weather.is_none() {
             continue;
         }
-        if let Some(s) = search::score(q, tr(name)).max(search::score(q, name)) {
+        let s = if matches!(act, Act::Session(_)) { search::score(q, tr(name)).max(search::score(q, name)) } else { ranked(tr(name)).max(ranked(name)) };
+        if let Some(s) = s {
             v.push(hit(tr(name), smooth_core::APP, IconRef::Glyph(glyph), tr("Command"), act, s - 30));
         }
     }
     for (name, url, glyph) in PAGES {
-        if let Some(s) = search::score(q, tr(name)).max(search::score(q, name)) {
+        if let Some(s) = ranked(tr(name)).max(ranked(name)) {
             v.push(hit(tr(name), tr("Windows settings"), IconRef::Glyph(*glyph), tr("Settings"), Act::Url(url.to_string()), s - 45));
         }
     }
     for w in &st.wins {
         if q.chars().count() >= 3 {
-            if let Some(s) = search::score(q, &w.title).filter(|s| *s > 100) {
+            if let Some(s) = ranked(&w.title).filter(|s| *s > 100) {
                 let id = st.owner.get(&w.hwnd).cloned().unwrap_or_default();
                 v.push(hit(&w.title, &st.app_name(&id), IconRef::App(id), tr("Open window"), Act::Window(w.hwnd), s - 70));
             }
@@ -159,6 +166,9 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
         v.push(hit(q, tr("Open in the browser"), IconRef::Glyph(g::GLOBE), tr("Web"), Act::Url(u), 940));
     }
     let e = st.cfg.search.engine;
+    if let Some(alt) = alternate.filter(|_| v.is_empty()) {
+        v.push(hit(&alt, &tr("Search with {}").replace("{}", e.name()), IconRef::Glyph(g::KEYBOARD), tr("Web"), Act::Url(e.url(&alt)), 39));
+    }
     v.push(hit(q, &tr("Search with {}").replace("{}", e.name()), IconRef::Glyph(g::GLOBE), tr("Web"), Act::Url(e.url(q)), 40));
     sort(&mut v);
     v
@@ -186,6 +196,62 @@ mod tests {
         st
     }
     #[test]
+    fn wrong_layout_search() {
+        let mut st = state();
+        st.apps[0].name = "Discord".into();
+        st.apps[1].name = "Блокнот".into();
+        assert_eq!(results(&st, "вшысщкв")[0].title, "Discord");
+        assert_eq!(results(&st, ",kjryjn")[0].title, "Блокнот");
+        assert_eq!(results(&st, "ыщгтв")[0].title, "Sound");
+        assert!(!results(&st, "ыдууз").iter().any(|h| matches!(h.act, Act::Session(_))));
+        let web = results(&st, "ghbdtn");
+        assert_eq!(web[0].title, "ghbdtn");
+        assert_eq!(web[1].title, "привет");
+        st.apps[2].name = "вшысщкв".into();
+        assert_eq!(results(&st, "вшысщкв")[0].title, "вшысщкв");
+        st.cfg.relab.layout_search = false;
+        assert!(!results(&st, ",kjryjn").iter().any(|h| h.title == "Блокнот"));
+        assert!(!results(&st, "вшысщкв").iter().any(|h| h.title == "Discord"));
+        assert!(!results(&st, "ghbdtn").iter().any(|h| h.title == "привет"));
+        assert_eq!(results(&st, "блокнот")[0].title, "Блокнот");
+    }
+
+    #[test]
+    fn pinned_desktops_do_not_leak_into_global_pins() {
+        let mut st = state();
+        st.cfg.bar.pins = Some(vec!["editor".into(), "browser".into()]);
+        st.cfg.relab.desktop_pins = true;
+        st.cfg.relab.pins_by_desktop.insert("A".into(), vec!["mail".into()]);
+        st.cfg.relab.pins_by_desktop.insert("B".into(), vec![]);
+        for (id, expected) in [("A", vec!["mail"]), ("B", vec![]), ("C", vec!["editor", "browser"])] {
+            st.desktop_id = Some(id.into());
+            assert_eq!(st.pins(), expected.as_slice());
+        }
+        st.desktop_id = Some("A".into());
+        st.cfg.relab.desktop_pins = false;
+        assert_eq!(st.pins(), ["editor", "browser"]);
+        st.cfg.relab.desktop_pins = true;
+        assert_eq!(st.pins(), ["mail"]);
+    }
+    #[test]
+    fn folders_are_hidden_without_destroying_groups() {
+        use smooth_core::start::{StartPins, Tile};
+        let mut st = state();
+        let mut pins = StartPins::from_bar(&["notepad".into(), "notion".into(), "steam".into()]);
+        let a = Tile::App("notepad".into());
+        let b = Tile::App("notion".into());
+        assert!(pins.group(&a, &b, "Work"));
+        st.cfg.bar.start_pins = Some(pins.clone());
+        assert_eq!(st.start_tiles(None).len(), 2);
+        st.cfg.relab.folders = false;
+        let flat = st.start_tiles(None);
+        assert!(flat.len() == 3 && flat.contains(&a) && flat.contains(&b));
+        st.cfg.relab.folders = true;
+        assert_eq!(st.start_tiles(None), pins.tiles(None).unwrap());
+        assert_eq!(st.cfg.bar.start_pins.as_ref(), Some(&pins));
+    }
+
+    #[test]
     fn the_obvious_answer_comes_first() {
         let st = state();
         let first = |q: &str| results(&st, q)[0].title.clone();
@@ -206,9 +272,18 @@ mod tests {
         st.results = results(&st, "notep");
         let can = |st: &State, on: bool| st.results[0].more.iter().any(|m| matches!(&m.2, Act::StartPin(id, x) if id == "notepad" && *x == on));
         assert!(can(&st, true) && !can(&st, false));
-        st.cfg.bar.start_pins = Some(vec!["notepad".into()]);
+        st.cfg.bar.start_pins = Some(smooth_core::start::StartPins::from_bar(&["notepad".into()]));
         pins_changed(&mut st);
         assert!(can(&st, false) && !can(&st, true));
+        let pins = st.cfg.bar.start_pins.as_mut().unwrap();
+        use smooth_core::start::Tile;
+        pins.set_pin("notion", true);
+        pins.group(&Tile::App("notepad".into()), &Tile::App("notion".into()), "Tools");
+        pins_changed(&mut st);
+        assert!(can(&st, false) && !can(&st, true));
+        st.cfg.bar.start_pins.as_mut().unwrap().set_pin("notepad", false);
+        pins_changed(&mut st);
+        assert!(can(&st, true) && !can(&st, false));
         assert!(st.results.iter().filter(|h| !matches!(h.act, Act::Launch(_))).all(|h| h.more.is_empty()));
     }
     #[test]

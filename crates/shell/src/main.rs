@@ -3,6 +3,7 @@ mod acts;
 mod app;
 mod clips;
 mod drop;
+mod editions;
 mod guard;
 mod icons;
 mod input;
@@ -13,6 +14,7 @@ mod overlay;
 mod pick;
 mod render;
 mod search;
+mod sheet;
 mod state;
 mod surface;
 mod take;
@@ -30,6 +32,8 @@ use windows::Win32::UI::HiDpi::*;
 const HELP: &str = "smooth [option]
   (nothing)     start, or open the settings of the running copy
   --try         start beside the Windows taskbar: nothing is hidden, no keys are taken
+  --mods        open the Creative Relab mods menu
+  --original    switch to Smooth-Original.exe with the shared profile
   --quit        end the running copy
   --restore     bring the Windows taskbar back
   --install     copy to your programs, with a shortcut
@@ -56,7 +60,7 @@ fn main() {
     let _ = unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
     smooth_core::i18n::set_language(util::system_look().language);
     match first {
-        "" | "--try" => run(first == "--try"),
+        "" | "--try" | "--mods" => run(first == "--try", first == "--mods"),
         "--render" => {
             if let Err(e) = render::run(&args[1..]) {
                 eprintln!("{e}");
@@ -65,7 +69,7 @@ fn main() {
         }
         "--guard" => guard::detach(arg(1).parse().unwrap_or(0)),
         "--watch" => guard::watch(arg(1).parse().unwrap_or(0)),
-        "--handover" => update::hand_over(arg(1).parse().unwrap_or(0), arg(2), &args[3.min(args.len())..]),
+        "--original" => end(editions::start_original(arg(1) == "--try")),
         "--restore" => taskbar::restore(),
         "--quit" => {
             // Come back only when it is gone, so that whatever follows can start a new one.
@@ -80,7 +84,7 @@ fn main() {
             let layout = smooth_platform::keyboard::current();
             println!("{:04X}\t{}\t{}", layout.language_id, layout.code, layout.name);
         }
-        "--version" => println!("{} {}", smooth_core::APP, env!("CARGO_PKG_VERSION")),
+        "--version" => println!("{} {} · {}", smooth_core::APP, env!("CARGO_PKG_VERSION"), smooth_core::relab::EDITION),
         "--help" | "-h" | "/?" => println!("{HELP}"),
         other => {
             eprintln!("unknown option: {other}\n{HELP}");
@@ -89,11 +93,20 @@ fn main() {
     }
 }
 
-fn run(trial: bool) {
+fn run(trial: bool, mods: bool) {
     let since = Instant::now();
     while !guard::alone() {
+        // Обе сборки используют один mutex и одну папку данных.
+        match editions::return_to_mod() {
+            Ok(true) => continue,
+            Ok(false) => {}
+            Err(e) => {
+                install::failed(&e);
+                return;
+            }
+        }
         // The other copy may be about to end. Then this one takes its place.
-        match win::call(win::Call::Show) {
+        match win::call(if mods { win::Call::Mods } else { win::Call::Show }) {
             Some(pid) if !guard::ended(pid, Duration::from_millis(1500)) => return,
             _ if since.elapsed() > Duration::from_secs(5) => return,
             _ => std::thread::sleep(Duration::from_millis(50)),
@@ -101,7 +114,7 @@ fn run(trial: bool) {
     }
     let var = |k: &str| std::env::var(k).ok();
     let screens = var("SMOOTH_SCREEN").map_or(0, |s| s.split(',').filter_map(|n| n.trim().parse::<u32>().ok()).filter(|n| *n < 32).fold(0, |bits, n| bits | 1 << n));
-    let how = app::Run { trial, hands_off: var("SMOOTH_TEST").is_some(), screens };
+    let how = app::Run { trial, mods, hands_off: var("SMOOTH_TEST").is_some(), screens };
     if !trial {
         // A copy that did not end properly may have left the taskbar hidden.
         taskbar::give_back(PATIENCE);

@@ -11,6 +11,8 @@ use smooth_core::usage::seats;
 use smooth_core::{rect, Rect};
 use std::rc::Rc;
 
+mod relab;
+
 pub const W: f32 = 880.0;
 pub const H: f32 = 620.0;
 const NAV: f32 = 216.0;
@@ -22,6 +24,9 @@ fn page(p: Page) -> (char, &'static str) {
         Page::General => (g::SETTINGS, tr("General")),
         Page::Look => (g::BRUSH, tr("Appearance")),
         Page::Bar => (g::APPS, tr("Bar")),
+        Page::Mod => (g::ADD, tr("Features")),
+        Page::ModBar => (g::APPS, tr("Bar")),
+        Page::ModPosition => (g::PIN, tr("Placement")),
         Page::Home => (g::HOME, tr("Home panel")),
         Page::Search => (g::SEARCH, tr("Start and search")),
         Page::Alerts => (g::BELL, tr("Notifications")),
@@ -36,15 +41,20 @@ fn page(p: Page) -> (char, &'static str) {
 pub fn draw(ui: &mut Ui, p: Page) {
     let c = ui.c;
     let mut a = ui.p.area();
-    let mut nav = a.cut_left(NAV).inset(12.0, 14.0);
+    let nav_w = if a.w < 760.0 { NAV.min(a.w * 0.30) } else { NAV };
+    let mut nav = a.cut_left(nav_w).inset(12.0, 14.0);
     let mut top = nav.cut_top(46.0);
     top.cut_left(8.0);
     mark(ui, top.cut_left(22.0).center(20.0, 20.0));
     top.cut_left(10.0);
-    ui.text(smooth_core::APP, top, 15.0, 600, c.text);
+    let mods = p.is_mod();
+    ui.text(if mods { tr("Smooth mods") } else { smooth_core::APP }, top, 15.0, 600, c.text);
     nav.cut_top(6.0);
-    for x in Page::ALL {
-        let r = nav.cut_top(40.0).inset(0.0, 1.5);
+    // Свой набор разделов для доработок. В штатных настройках остаётся только вход в меню.
+    let pages = if mods { &Page::MODS[..] } else { &Page::ALL[..] };
+    let row_height = ((nav.h - 50.0) / pages.len() as f32).clamp(23.0, 40.0);
+    for &x in pages {
+        let r = nav.cut_top(row_height).inset(0.0, 1.5);
         let on = x == p;
         let (gl, name) = page(x);
         if on {
@@ -59,6 +69,9 @@ pub fn draw(ui: &mut Ui, p: Page) {
             ui.p.circle(r.right() - 14.0, r.cy(), 3.5, c.accent);
         }
     }
+    let (label, target, icon) = if mods { (tr("Smooth settings"), Page::General, g::BACK) } else { (tr("Mods"), Page::Mod, g::ADD) };
+    let entry = nav.cut_bottom(42.0).inset(0.0, 2.0);
+    ui.button(entry, Some(icon), label, Kind::Normal, Act::Open(What::Settings(target)));
     ui.p.fill(rect(a.x, a.y + 16.0, 1.0, a.h - 32.0), 0.0, c.line);
     let mut a = a.inset(26.0, 16.0);
     let mut head = a.cut_top(42.0);
@@ -193,6 +206,7 @@ pub fn island_name(i: Island) -> &'static str {
         Island::Wallpaper => tr("Wallpaper"),
         Island::ShowDesktop => tr("Show desktop"),
         Island::Clipboard => tr("Clipboard"),
+        Island::Gpu => tr("Graphics card"),
     }
 }
 
@@ -238,15 +252,26 @@ fn rows(l: &mut List, p: Page) {
                 l.note(tr("Animation effects are switched off in Windows, so everything appears at once here too."));
             }
         }
-        Page::Bar => {
-            l.section(tr("Clock and status"));
+        Page::Mod => relab::page(l),
+        Page::ModPosition => relab::placement(l),
+        Page::ModBar => {
+            l.section(tr("Layout and shortcuts"));
             l.pick(
                 tr("Keyboard layout"),
                 "",
                 picks!(cfg.bar.keyboard_indicator, bar.keyboard_indicator; tr("Flag") => KeyboardIndicator::Flag, tr("Text") => KeyboardIndicator::Text, tr("Hide") => KeyboardIndicator::Hidden),
             );
-            l.toggle(tr("Show greeting"), "", cfg.bar.show_greeting, |c| c.bar.show_greeting ^= true);
-            l.toggle(tr("Clipboard"), tr("What you copied, with pictures and a search"), cfg.bar.order.contains(&Island::Clipboard), |c| c.bar.toggle_clipboard());
+            l.toggle(tr("Show greeting"), tr("The clock still opens Home when the greeting is hidden"), cfg.bar.show_greeting, |c| c.bar.show_greeting ^= true);
+            l.toggle(tr("Clipboard"), tr("Show a separate button for clipboard history"), cfg.bar.order.contains(&Island::Clipboard), |c| c.bar.toggle_clipboard());
+            l.toggle(tr("App priority"), tr("Drag from the overflow or choose Show first on the bar"), cfg.relab.app_priority, |c| c.relab.app_priority ^= true);
+            l.section(tr("Smooth editions"));
+            if let Some(v) = st.update.original {
+                l.button(&format!("Smooth {v}"), tr("One settings file for both editions"), tr("Run original"), Act::SwitchToOriginal);
+            } else {
+                l.button(tr("Original Smooth"), tr("Installed separately from the mods"), tr("Get original"), Act::Open(What::Update));
+            }
+        }
+        Page::Bar => {
             l.section(tr("Position"));
             l.pick(tr("Place on the screen"), "", picks!(cfg.bar.edge, bar.edge; tr("Bottom") => Edge::Bottom, tr("Top") => Edge::Top));
             l.toggle(tr("On every screen"), "", cfg.bar.all_screens, |c| c.bar.all_screens ^= true);
@@ -271,7 +296,7 @@ fn rows(l: &mut List, p: Page) {
             l.section(tr("Islands"));
             l.note(tr("Drag islands along the bar to arrange them."));
             l.button(tr("Tray icons"), "", tr("Choose"), Act::Open(What::Quick(Quick::Tray)));
-            for i in Island::ALL.iter().copied().filter(|i| !i.fixed() && !matches!(i, Island::Tray | Island::Clipboard)) {
+            for i in Island::ALL.iter().copied().filter(|i| !i.fixed() && !matches!(i, Island::Tray | Island::Clipboard | Island::Gpu)) {
                 let on = cfg.bar.order.contains(&i);
                 l.switch(island_name(i), "", on, Act::Set(Rc::new(move |c| if on { c.bar.order.retain(|x| *x != i) } else { c.bar.order.push(i) })));
             }
@@ -478,17 +503,17 @@ fn rows(l: &mut List, p: Page) {
         Page::About => {
             l.section(smooth_core::APP);
             let u = &st.update;
-            let title = format!("{} {}", tr("Version"), Version::own());
+            let title = format!("{} {} · {}", tr("Version"), Version::own(), smooth_core::relab::EDITION);
             let last = || u.looked.map_or(String::new(), |t| tr("looked at {}").replace("{}", &st.clock(minutes(t))));
             match (&u.stage, u.newer()) {
-                (Stage::Fetching(_) | Stage::Ready, _) => drop(l.row(&title, tr("Fetching the new version"), 0.0)),
-                (_, Some(r)) => l.button(&title, &tr("Smooth {} is here").replace("{}", &r.version.to_string()), tr("See what is new"), Act::Open(What::Update)),
+                (Stage::Fetching(_), _) => drop(l.row(&title, tr("Fetching the new version"), 0.0)),
+                (_, Some(r)) => l.button(&title, &tr("Original Smooth {} available").replace("{}", &r.version.to_string()), tr("See what is new"), Act::Open(What::Update)),
                 (Stage::Looking, _) => drop(l.row(&title, tr("Looking for a new version…"), 0.0)),
                 (Stage::Failed(e), _) => l.button(&title, e, tr("Look again"), Act::LookForUpdate),
-                (Stage::Rest, None) if u.looked.is_some() => l.button(&title, &format!("{} · {}", tr("This is the newest version"), last()), tr("Look again"), Act::LookForUpdate),
+                (Stage::Rest, None) if u.looked.is_some() => l.button(&title, &format!("{} · {}", tr("The original is up to date"), last()), tr("Look again"), Act::LookForUpdate),
                 (Stage::Rest, None) => l.button(&title, "", tr("Look for a new one"), Act::LookForUpdate),
             }
-            l.toggle(tr("Look for new versions"), tr("Asks GitHub a few times a day; nothing is installed by itself"), cfg.general.updates, |c| c.general.updates ^= true);
+            l.toggle(tr("Check for original updates"), tr("Updates only affect Smooth-Original.exe"), cfg.general.updates, |c| c.general.updates ^= true);
             l.note(tr("Free software under the GPL 3.0 licence. An independent project, not connected with Microsoft."));
             l.button(tr("Quit"), tr("The Windows taskbar comes back at once"), tr("Quit"), Act::Quit);
         }
