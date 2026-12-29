@@ -13,7 +13,53 @@ pub fn alias(r: &Relab, q: &str) -> Option<(&'static str, String)> {
     search::shortcut(&format!("{target} {rest}"))
 }
 
+fn split_unit(s: &str) -> Option<(&str, &str, &str)> {
+    let n = s.find(|c: char| !c.is_ascii_digit() && !matches!(c, '.' | ',' | '+' | '-'))?;
+    if n == 0 {
+        return None;
+    }
+    let rest = s[n..].trim_start();
+    let src = rest.split_whitespace().next()?;
+    unit(src)?;
+    Some((&s[..n], src, rest[src.len()..].trim()))
+}
+// Незаконченные команды не отправляем в веб-поиск.
+pub fn reserved(r: &Relab, q: &str) -> bool {
+    let s = q.trim().to_lowercase();
+    let first = s.split_whitespace().next().unwrap_or("");
+    (r.memo_enabled && matches!(s.as_str(), "memo" | "заметка"))
+        || (r.base_tool && matches!(first, "hex" | "bin" | "dec"))
+        || (r.palette_tool && (first == "rgb" || first.starts_with("rgb(") || (s.starts_with('#') && s[1..].bytes().all(|c| c.is_ascii_hexdigit()))))
+        || (r.units && split_unit(&s).is_some())
+}
+
 pub fn answer(r: &Relab, q: &str) -> Option<String> {
+    let q = q.trim();
+    if q.is_empty() || q.len() > 512 {
+        return None;
+    }
+    if r.units {
+        let lower = q.to_lowercase().replace(['→', '='], " ");
+        if let Some((num, src, tail)) = split_unit(&lower) {
+            let mut dest = tail.split_whitespace();
+            let first = dest.next()?;
+            let to = if matches!(first, "в" | "to" | "in") && dest.clone().next().is_some() { dest.next()? } else { first };
+            if dest.next().is_some() {
+                return None;
+            }
+            return convert(num, src, to);
+        }
+    }
+    if r.palette_tool && q.to_lowercase().starts_with("rgb ") {
+        return rgb(&q[4..].replace(',', " "));
+    }
+    if r.base_tool {
+        for cmd in ["hex", "bin", "dec"] {
+            if q.get(..3).is_some_and(|p| p.eq_ignore_ascii_case(cmd)) && q.as_bytes().get(3).is_some_and(u8::is_ascii_digit) {
+                return answer(r, &format!("{cmd} {}", &q[3..]));
+            }
+        }
+    }
     if r.memo_enabled && !r.memo.is_empty() && matches!(q.to_lowercase().as_str(), "memo" | "заметка") {
         return Some(r.memo.clone());
     }
@@ -33,7 +79,7 @@ pub fn answer(r: &Relab, q: &str) -> Option<String> {
         return rgb(lower.strip_prefix("rgb")?);
     }
     let b = parts.next()?;
-    let Some(join) = parts.next() else {
+    if parts.next().is_none() {
         if !r.base_tool {
             return None;
         }
@@ -44,13 +90,9 @@ pub fn answer(r: &Relab, q: &str) -> Option<String> {
             _ => None,
         };
     };
-    if !r.units || !matches!(join, "to" | "in" | "в") {
-        return None;
-    }
-    let dest = parts.next()?;
-    if parts.next().is_some() {
-        return None;
-    }
+    None
+}
+fn convert(a: &str, b: &str, dest: &str) -> Option<String> {
     let x = a.replace(',', ".").parse::<f64>().ok()?;
     let (kind, factor, offset) = unit(b)?;
     let (other, scale, shift) = unit(dest)?;
@@ -96,6 +138,16 @@ fn unit(s: &str) -> Option<(u8, f64, f64)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn flexible_input() {
+        let r = Relab { units: true, palette_tool: true, base_tool: true, ..Default::default() };
+        for q in ["10км в м", "10 км м", "10 км = м", "10КМ → М"] {
+            assert_eq!(answer(&r, q).as_deref(), Some("10000 м"))
+        }
+        assert_eq!(answer(&r, "hex255").as_deref(), Some("FF"));
+        assert_eq!(answer(&r, "rgb 51,102,153").as_deref(), Some("#336699"));
+        assert!(reserved(&r, "10 км в") && reserved(&r, "hex foo"));
+    }
     #[test]
     fn conversions() {
         let r = Relab { units: true, ..Default::default() };

@@ -28,7 +28,7 @@ fn page(p: Page) -> (char, &'static str) {
         Page::Mod => (g::ADD, tr("Features")),
         Page::ModBar => (g::APPS, tr("Bar")),
         Page::Smart => (g::KEYBOARD, colors::label("Умная раскладка", "Smart layout")),
-        Page::Tools => (g::CALC, colors::label("Инструменты", "Tools")),
+        Page::Tools => (g::CALC, colors::label("Мультитул", "Multitool")),
         Page::ModColors => (g::BRUSH, tr("Colours")),
         Page::ModPosition => (g::PIN, tr("Placement")),
         Page::Home => (g::HOME, tr("Home panel")),
@@ -274,7 +274,13 @@ fn rows(l: &mut List, p: Page) {
         Page::Tools => {
             use colors::label;
             let r = &cfg.relab;
-            l.section(label("Поиск в Пуске · Enter копирует результат", "Start search · Enter copies the result"));
+            let q = st.draft(Field::ToolQuery).trim();
+            let result = smooth_core::tools::answer(r, q);
+            let prompt = if q.is_empty() { label("Введите пример справа", "Try an example on the right") } else { label("Проверьте формат и переключатель", "Check format and switch") };
+            l.field(label("Вычислить · Enter копирует", "Calculate · Enter copies"), result.as_deref().unwrap_or(prompt), Field::ToolQuery, "10 км в м");
+            l.button(label("Мультитул CRRL", "CRRL Multitool"), label("Избранное в Пуске по слову «мультитул»", "Type multitool in Start for favourites"), label("Все на сайте", "All tools"), Act::Url("https://tools.crrl.ru/".into()));
+            catalog_cards(l);
+            l.section(label("Локальные команды Пуска", "Local Start commands"));
             l.toggle(label("Единицы измерения", "Unit conversion"), "10 км в м · 72 F in C · 5 kg to lb", r.units, |c| c.relab.units ^= true);
             l.toggle(label("Цвет HEX / RGB", "HEX / RGB colour"), "#336699 · rgb 51 102 153", r.palette_tool, |c| c.relab.palette_tool ^= true);
             l.toggle(label("Системы счисления", "Number bases"), "hex 255 · bin 42 · dec FF", r.base_tool, |c| c.relab.base_tool ^= true);
@@ -563,6 +569,37 @@ fn rows(l: &mut List, p: Page) {
 /// Limits from anywhere, in the format of `usage::own`.
 const EXAMPLE: &str = r#"{"name": "Budget", "windows": [{"label": "Tokens", "used": 40, "of": 200, "resets_at": "2027-02-01", "minutes": 43200}]}"#;
 
+fn catalog_cards(l: &mut List) {
+    use colors::label;
+    let st = l.ui.st;
+    l.section(if st.catalog_live { label("С сайта · включите нужные для Пуска", "Online · enable tools for Start") } else { label("Встроенный каталог · для Пуска", "Bundled catalog · for Start") });
+    let cols = if l.a.w < 536. { 1 } else { 2 };
+    for row in st.catalog.chunks(cols) {
+        let area = l.a.cut_top(56.).inset(0.,3.);
+        if l.dry {continue}
+        let w = (area.w+8.)/cols as f32-8.;
+        for (i,t) in row.iter().enumerate() {
+            let ui = &mut l.ui;
+            let x = area.x + i as f32*(w+8.);
+            let card = rect(x,area.y,w,area.h);
+            ui.p.fill(card,ROW_RADIUS,ui.c.card);
+            let name = match t.id.as_str() {
+                "reclip" => label("Reclip · Скачать видео","Reclip · Download video"),
+                "number-base-converter" => label("Системы счисления","Number bases"),
+                _ => t.title(),
+            };
+            ui.text(name,rect(x+12.,area.y+4.,w-74.,21.),13.,600,ui.c.text);
+            ui.text(label("Подробнее ↗", "Details ↗"),rect(x+12.,area.y+24.,w-74.,20.),12.,400,ui.c.accent);
+            ui.spot(rect(x,area.y,w-64.,area.h),name,12.,Act::Url(t.url.clone())).tip=Some(t.url.clone());
+            let id=t.id.clone();
+            let on=st.cfg.relab.favorites_tools.contains(&id);
+            ui.toggle(rect(card.right()-64.,area.y,64.,area.h),11.,12.,on,name,Act::Set(Rc::new(move |c| {
+                let v=&mut c.relab.favorites_tools;
+                if v.contains(&id) { v.retain(|s|s!=&id); } else {v.push(id.clone());}
+            })));
+        }
+    }
+}
 fn accent(l: &mut List) {
     let st = l.ui.st;
     let cur = st.cfg.look.accent.clone();

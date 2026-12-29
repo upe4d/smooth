@@ -41,6 +41,7 @@ pub fn run(args: &[String]) -> Result<()> {
         let scale: f32 = val("scale").and_then(|s| s.parse().ok()).unwrap_or(1.0);
         let mut st = demo(!has("light"), val("wall"), val("accent").and_then(Color::parse));
         if has("tools-on") {
+            st.drafts.insert(Field::ToolQuery, TextBox::new("10 км в м"));
             st.cfg.relab.memo_enabled = true;
             st.cfg.relab.aliases_enabled = true;
             st.cfg.relab.units = true;

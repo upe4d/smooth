@@ -55,6 +55,7 @@ pub enum Msg {
     Recent(Vec<(String, String)>),
     Files(String, Vec<os::files::Hit>),
     Weather(Option<Weather>),
+    Catalog(Vec<crate::catalog::Tool>),
     Towns(Vec<Town>),
     Events(Vec<Event>),
     Github(Vec<(Date, u8, u32)>),
@@ -349,6 +350,16 @@ pub fn weather(link: &Link, t: &Town) {
     );
     let link = link.clone();
     thread("weather", move || link.send(Msg::Weather(os::web::get(&url).ok().and_then(|j| feeds::weather(&j)))));
+}
+pub fn catalog(link: &Link) {
+    let link = link.clone();
+    thread("multitool", move || {
+        if let Ok(bytes) = os::web::fetch("https://tools.crrl.ru/api/v1/", 131072, |_| {}) {
+            if let Some(items) = std::str::from_utf8(&bytes).ok().and_then(crate::catalog::parse) {
+                link.send(Msg::Catalog(items));
+            }
+        }
+    });
 }
 pub fn towns(link: &Link, name: &str) {
     // It knows `zh`, but not `zh-tw`.

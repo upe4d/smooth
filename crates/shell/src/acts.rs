@@ -644,6 +644,11 @@ impl App {
             a.dirty |= topic::EDIT;
         };
         match f {
+            Field::ToolQuery => {
+                if let Some(value) = smooth_core::tools::answer(&self.st.cfg.relab, &text) {
+                    if self.copy(&value) { self.say(tr("Copied"), &value); }
+                }
+            }
             Field::Search | Field::Filter | Field::Clips => {}
             Field::FolderName => self.set_field(None),
             Field::Todo | Field::Agenda => {

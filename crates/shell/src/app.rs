@@ -686,7 +686,7 @@ impl App {
             }
             Tick::Files => {
                 let q = self.st.draft(Field::Search).trim().to_string();
-                if self.st.cfg.search.files && q.chars().count() >= 2 {
+                if self.st.cfg.search.files && q.chars().count() >= 2 && !crate::search::reserved(&self.st, &q) {
                     jobs::files(&self.link, q);
                 }
             }
@@ -1233,7 +1233,7 @@ impl App {
                 self.dirty |= topic::SEARCH;
             }
             Msg::Files(q, v) => {
-                if st.draft(Field::Search).trim() == q {
+                if st.draft(Field::Search).trim() == q && !crate::search::reserved(st, &q) {
                     st.results.retain(|h| !matches!(h.icon, IconRef::File(_)));
                     st.results.extend(v.iter().map(crate::search::file_hit));
                     crate::search::sort(&mut st.results);
@@ -1248,6 +1248,11 @@ impl App {
                 // Perhaps there is no network yet.
                 None => self.later(Tick::Weather, 60_000),
             },
+            Msg::Catalog(items) => {
+                st.catalog = items;
+                st.catalog_live = true;
+                self.dirty |= topic::VIEW;
+            }
             Msg::Towns(v) => {
                 st.towns = v;
                 self.dirty |= topic::VIEW;
@@ -2515,6 +2520,7 @@ pub fn start(run: Run) -> Result<()> {
     // For dragging things onto the bar.
     unsafe { windows::Win32::System::Ole::OleInitialize(None)? };
     let mut app = App::new(run)?;
+    jobs::catalog(&app.link);
     if !app.run.trial && !app.run.hands_off {
         crate::smart::configure(&app.st.cfg.relab);
     }

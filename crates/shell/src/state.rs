@@ -117,6 +117,7 @@ pub enum Tab {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Field {
+    ToolQuery,
     Aliases,
     Memo,
     Search,
@@ -452,6 +453,8 @@ pub struct State {
     pub tray: Vec<os::tray::Icon>,
 
     pub weather: Option<Weather>,
+    pub catalog: Vec<crate::catalog::Tool>,
+    pub catalog_live: bool,
     pub towns: Vec<Town>,
     pub events: Vec<Event>,
     pub own: Vec<OwnEvent>,
@@ -547,6 +550,8 @@ impl State {
             volume_until: None,
             tray: vec![],
             weather: None,
+            catalog: crate::catalog::bundled(),
+            catalog_live: false,
             towns: vec![],
             events: vec![],
             own: vec![],

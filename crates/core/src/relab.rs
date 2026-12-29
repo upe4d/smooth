@@ -11,6 +11,7 @@ pub const EDITION: &str = "Creative Relab · Mods 1.2.2";
 pub struct Relab {
     #[serde(skip_serializing_if = "Appearance::empty")]
     pub appearance: Appearance,
+    pub favorites_tools: Vec<String>,
     pub units: bool,
     pub palette_tool: bool,
     pub base_tool: bool,
@@ -51,6 +52,7 @@ impl Default for Relab {
     fn default() -> Self {
         Self {
             appearance: Appearance::default(),
+            favorites_tools: vec![],
             units: false,
             palette_tool: false,
             base_tool: false,

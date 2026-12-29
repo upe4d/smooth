@@ -104,6 +104,20 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
     if let Some(s) = smooth_core::tools::answer(&st.cfg.relab, q) {
         return vec![hit(&s, q, IconRef::Glyph(g::CALC), tr("Result"), Act::Copy(s.clone()), 1000)];
     }
+    if smooth_core::tools::reserved(&st.cfg.relab,q) {
+        return vec![hit("10 km to m · #336699 · hex 255", "CRRL", IconRef::Glyph(g::CALC), tr("Settings"), Act::Open(What::Settings(Page::Tools)), 1000)];
+    }
+    let lower = q.to_lowercase();
+    let list = matches!(lower.as_str(),"мультитул"|"multitool"|"crrl");
+    for tool in &st.catalog {
+        if st.cfg.relab.favorites_tools.contains(&tool.id) && (list || [&tool.id,&tool.ru,&tool.en].iter().any(|s|s.to_lowercase().starts_with(&lower))) {
+            v.push(hit(tool.title(), "tools.crrl.ru", IconRef::Glyph(g::GLOBE), tr("Web"), Act::Url(tool.url.clone()), 960));
+        }
+    }
+    if list {
+        v.push(hit("CRRL Multitool", "tools.crrl.ru", IconRef::Glyph(g::CALC), tr("Settings"), Act::Open(What::Settings(Page::Tools)), 950));
+        return v;
+    }
     if let Some(x) = calc::eval(q, smooth_platform::util::decimal_comma()) {
         let s = calc::show(x);
         v.push(hit(&s, q, IconRef::Glyph(g::CALC), tr("Result"), Act::Copy(s.replace(' ', "")), 1000));
@@ -170,13 +184,16 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
     sort(&mut v);
     v
 }
+pub fn reserved(st: &State, q: &str) -> bool {
+    smooth_core::tools::reserved(&st.cfg.relab,q) || smooth_core::tools::answer(&st.cfg.relab,q).is_some()
+}
 pub fn sort(v: &mut [Hit]) {
     v.sort_by(|a, b| b.score.cmp(&a.score).then(a.title.len().cmp(&b.title.len())));
 }
 /// Recompute search results after the app list changed, keeping file hits that arrived earlier.
 pub fn refresh(st: &State, query: &str, previous: &[Hit]) -> Vec<Hit> {
     let mut v = results(st, query);
-    if !v.is_empty() {
+    if !v.is_empty() && !reserved(st,query) {
         v.extend(previous.iter().filter(|h| matches!(h.icon, IconRef::File(_))).cloned());
         sort(&mut v);
     }
@@ -191,6 +208,24 @@ mod tests {
         let mut st = State::new(Default::default(), look);
         st.apps = ["Notepad", "Notion", "Steam", "Calculator"].iter().map(|n| smooth_platform::apps::App { id: n.to_lowercase(), name: n.to_string(), ..Default::default() }).collect();
         st
+    }
+    #[test]
+    fn tools_do_not_fall_through_to_browser() {
+        let mut st=state();
+        st.cfg.relab.units=true;
+        st.cfg.relab.memo_enabled=true;
+        st.cfg.relab.palette_tool=true;
+        st.cfg.relab.base_tool=true;
+        for q in ["10км в м","10 км в м","72 F in C","5 kg to lb","#336699","rgb 51 102 153","hex 255","bin 42","dec FF"] {
+            let hits=refresh(&st,q,&[]);
+            assert_eq!(hits.len(),1);
+            assert!(matches!(hits[0].act, Act::Copy(_)), "{q}");
+        }
+        for q in ["заметка","10 км в","rgb 51","hex xyz"] {
+            assert!(matches!(results(&st,q)[0].act,Act::Open(What::Settings(Page::Tools))));
+        }
+        st.cfg.relab.favorites_tools.push("reclip".into());
+        assert!(matches!(&results(&st,"мультитул")[0].act,Act::Url(url) if url=="https://tools.crrl.ru/reclip/"));
     }
     #[test]
     fn relab_answers_are_local_and_optional() {
