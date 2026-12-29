@@ -44,9 +44,18 @@ pub struct Cargo {
     pub to: Option<Landing>,
 }
 
-/// Which island a panel grows out of, if it does.
+// Независимое усиление пружины с учётом спокойного режима.
+fn mod_panel(st:&State,motion:Motion)->Option<smooth_motion::Spring>{
+    let mut s=motion.panel()?;
+    if st.cfg.relab.panel_bounce && s.zeta<1. {
+        let k=st.cfg.relab.motion_percent.min(100) as f32/100.;
+        s.zeta-=0.16*k;
+        s.omega+=3.*k;
+    }
+    Some(s)
+}
 pub fn grows_from(st: &State, w: &What) -> Option<Island> {
-    if st.cfg.bar.floating_panels {
+    if st.cfg.bar.floating_panels || (*w==What::Start && st.cfg.relab.menu_mid) {
         None
     } else if *w == What::Clips && st.cfg.bar.order.contains(&Island::Clipboard) {
         Some(Island::Clipboard)
@@ -364,7 +373,7 @@ impl Overlay {
                     let spring = match panel {
                         _ if held || unseen => None,
                         None if r.w <= s.rect.w && r.h <= s.rect.h => motion.retreat(),
-                        _ => motion.panel(),
+                        _ => mod_panel(st,motion),
                     };
                     s.sync_bar(&cx, &self.style, &what)?;
                     s.update(&cx, &what, *r, dirty, spring)?;
@@ -419,6 +428,7 @@ impl Overlay {
                     r.y=(r.y+st.sheet_offset.1).clamp(0.,(cx.ctx.h-r.h).max(0.));
                     r
                 }
+                What::Start if st.cfg.relab.menu_mid => {let mut r=layout::popover(st,cx.ctx,p.from,s); r.x=((cx.ctx.w-r.w)/2.).max(0.);r},
                 w if in_the_middle(w) => layout::middle(cx.ctx, s),
                 What::StartFolder(_) => p.from.center(s.0, s.1),
                 What::Menu(_) => layout::at(st, cx.ctx, p.from.x, p.from.y, s),
@@ -451,7 +461,7 @@ impl Overlay {
                     let jump = matches!(p.what, What::Menu(_)) && s.what != p.what;
                     // From one app to the next the pointer is waiting for the pictures.
                     let quick = s.what == p.what || matches!((&s.what, &p.what), (What::Windows(_), What::Windows(_)));
-                    s.update(&cx, &p.what, r, dirty, if jump { None } else { motion.follow().filter(|_| quick).or(motion.panel()) })?;
+                    s.update(&cx, &p.what, r, dirty, if jump { None } else { motion.follow().filter(|_| quick).or(mod_panel(st,motion)) })?;
                 }
                 (None, Some(p)) => {
                     let r = rect_of(&p);

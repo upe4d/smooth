@@ -11,6 +11,8 @@ use smooth_core::feeds::Sky;
 use smooth_core::i18n::{plural, span, tr, weekday_short};
 use smooth_core::{rect, Rect};
 
+#[path="marks.rs"]
+mod marks;
 pub const H: f32 = 40.0;
 pub const PILL_H: f32 = 46.0;
 pub const SLOT: f32 = 42.0;
@@ -151,7 +153,14 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
             },
             Pill::Shot => (tr("Screenshot").into(), Act::Open(What::Shot)),
             Pill::Code => (format!("{}: {}", tr("Copy"), st.code.as_ref()?.digits), Act::CopyCode),
-            Pill::Media => (st.track.as_ref().map(|t| format!("{} – {}", t.title, t.artist))?, Act::Toggle(What::Home)),
+            Pill::Media => {
+                let t = st.track.as_ref()?;
+                let action = match super::home::player_target(st, &t.app) {
+                    Some(Act::App(id)) => st.wins.iter().find(|w| st.owner.get(&w.hwnd) == Some(&id)).map_or(Act::None, |w| Act::Window(w.hwnd)),
+                    other => other.unwrap_or(Act::None),
+                };
+                (format!("{} – {}", t.title, t.artist), action)
+            },
             _ => (tr("Home").to_string(), Act::Toggle(What::Home)),
         }),
         Island::Memory => w("Memory"),
@@ -350,7 +359,8 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             }
             let now = smooth_core::i18n::long_date(day) + ", " + &st.clock(minutes(st.now));
             chunk(f, tr("Home"), now, Act::Toggle(What::Home), &mut |f| {
-                f.text(&format!("{} {}", weekday_short(day.weekday()), day.d), 13.0, 400, col("date", c.dim));
+                let date = if st.cfg.relab.date_digits {format!("{} {:02}.{:02}.{}",weekday_short(day.weekday()),day.d,day.m,day.y)} else {format!("{} {}",weekday_short(day.weekday()),day.d)};
+                f.text(&date, 13.0, 400, col("date", c.dim));
                 f.gap(7.0);
                 f.sized(&st.clock(minutes(st.now)), &st.clock(20 * 60), 13.5, 600, col("clock", c.text));
             });
@@ -426,7 +436,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 f.text(&st.replies().len().to_string(), 13.0, 600, c.accent);
             }
             let cfg = &st.cfg.ai;
-            if cfg.detail == Detail::Rings && on_bar(st).next().is_some() {
+            if !st.cfg.relab.agent_marks && cfg.detail == Detail::Rings && on_bar(st).next().is_some() {
                 // One small thing, quiet until a limit is nearly used up. The rest is a click away.
                 if any {
                     f.gap(8.0);
@@ -455,7 +465,18 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 f.gap(if any { 12.0 } else { 0.0 });
                 any = true;
                 let color = if codex_not_synced(st, p) { c.warn } else { load_color(&c, v) };
-                f.add(20.0, |ui, r| ui.p.ring(r.cx(), r.cy(), 8.5, 3.0, shown, color, load_track(&c, v)));
+                if st.cfg.relab.agent_marks {
+                    // Логотип занимает те же 20 точек, что и обычное кольцо, чтобы ярлыки не уходили в меню.
+                    f.add(20., |ui,r| {
+                        ui.p.ring(r.cx(),r.cy(),9.5,1.8,shown,color,load_track(&c,v));
+                        let name=if p.maker.is_empty(){&p.name}else{&p.maker};
+                        if let Some(icon)=marks::icon(name,c.dark).or_else(||marks::icon(&p.name,c.dark)){
+                            ui.p.image_fit(&icon,r.center(13.,13.),1.);
+                        }else{
+                            ui.center(&name.chars().next().unwrap_or('?').to_uppercase().to_string(),r,11.,600,c.text);
+                        }
+                    });
+                } else {f.add(20.0, |ui, r| ui.p.ring(r.cx(), r.cy(), 8.5, 3.0, shown, color, load_track(&c, v)));}
                 f.gap(7.0);
                 if cfg.detail == Detail::Names {
                     f.text(&p.name, 12.5, 400, c.dim);
@@ -523,7 +544,7 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
     let c = f.c;
     let icon = st.cfg.bar.icon_size;
     f.gap(5.0);
-    f.add(SLOT, |ui, r| {
+    let start_button=|f: &mut Flow| f.add(SLOT, |ui, r| {
         let a = r.center(36.0, 32.0);
         ui.out.sprites.push(Sprite { key: START.into(), r: a.center(icon, icon), draw: Drawn::Mark, magnify: true });
         let s = ui.spot(a, tr("Start"), 11.0, Act::Toggle(What::Start));
@@ -532,7 +553,10 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
     });
     let tasks = st.tasks_on(ctx.monitor);
     let n = tasks.len().min(ctx.apps);
-    for t in &tasks[..n] {
+    let slot=if st.cfg.relab.start_mid {n/2}else{0};
+    if n==0 {start_button(f);}
+    for (index,t) in tasks[..n].iter().enumerate() {
+        if index==slot {start_button(f);}
         f.add(SLOT, |ui, r| {
             let name = st.app_name(&t.id);
             let on = t.windows.contains(&st.active);

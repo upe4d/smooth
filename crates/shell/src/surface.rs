@@ -421,6 +421,12 @@ impl Page {
                     let mut b = Body::new(cx, &self.root, area, total)?;
                     if swap {
                         b.scroll = 0.0;
+                        if *w==What::Start && cx.st.cfg.relab.search_slide && !cx.motion.reduced {
+                            let x=b.clip.Offset()?.X;
+                            let dir=if cx.st.draft(Field::Search).trim().is_empty(){-1.}else{1.};
+                            let dx=dir*0.28*k*cx.st.cfg.relab.motion_percent.min(100) as f32;
+                            go(&b.clip, h!("Offset.X"),Some(x+dx),x,cx.motion.follow(),Duration::ZERO)?;
+                        }
                         fade(&b.clip, Some(0.0), 1.0, cx.motion.content_in(), Duration::ZERO)?;
                         if let Some(old) = was {
                             self.retire(cx, old)?;
@@ -585,10 +591,10 @@ impl Page {
                         let ground = if s.draw == Drawn::Mark { r.h / 2.0 } else { self.ground(cx, r.h) };
                         l.visual.SetCenterPoint(Vector3 { X: r.w / 2.0, Y: ground, Z: 0.0 })?;
                     }
-                    if fresh && s.magnify {
+                    if (fresh || cx.st.cfg.relab.wide_hover) && s.magnify {
                         holder.SetCenterPoint(Vector3 { X: r.w / 2.0, Y: self.ground(cx, r.h), Z: 0.0 })?;
                         if cx.st.cfg.bar.magnify && !cx.motion.reduced {
-                            cx.lens.attach(&holder.cast()?, 92.0 * k, GROWTH)?;
+                            cx.lens.attach(&holder.cast()?, (92.0 + if cx.st.cfg.relab.wide_hover {0.6 * cx.st.cfg.relab.motion_percent.min(100) as f32} else {0.}) * k, GROWTH)?;
                         }
                     }
                     if self.held.as_deref() != Some(&s.key) {

@@ -607,7 +607,7 @@ impl App {
         }
         // When does what the pill shows run out?
         let now = Instant::now();
-        let ends = [self.st.volume_until, self.st.toast.as_ref().map(|t| t.until), self.st.code.as_ref().map(|c| c.until), self.st.shot.map(|s| s.until)];
+        let ends = [self.st.media_end(), self.st.volume_until, self.st.toast.as_ref().map(|t| t.until), self.st.code.as_ref().map(|c| c.until), self.st.shot.map(|s| s.until)];
         if let Some(t) = ends.into_iter().flatten().filter(|t| *t > now).min() {
             self.cancel(Tick::Pill);
             self.at(Tick::Pill, t);
@@ -1077,6 +1077,14 @@ impl App {
                         }
                     }
                     None => st.cover = None,
+                }
+                // Обновление позиции, обложки или заголовка страницы не продлевает показ.
+                if let Some(next) = t.as_ref().filter(|v| v.playing) {
+                    if !st.track.as_ref().is_some_and(|old| old.playing && old.app == next.app) {
+                        st.media_started = Some(Instant::now());
+                    }
+                } else {
+                    st.media_started = None;
                 }
                 st.track = t;
                 self.dirty |= topic::MEDIA;
@@ -2451,7 +2459,7 @@ impl App {
             }
             self.after(Tick::Restyle, 25);
         }
-        if was.general.size != now.general.size || was.bar.edge != now.bar.edge || was.bar.all_screens != now.bar.all_screens {
+        if was.relab.wide_hover != now.relab.wide_hover || was.general.size != now.general.size || was.bar.edge != now.bar.edge || was.bar.all_screens != now.bar.all_screens {
             let open = self.shown.panel.clone();
             self.start_over();
             // Stay in the settings while trying things out.

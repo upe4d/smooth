@@ -35,9 +35,33 @@ fn features() -> [Feature; 14] {
         Feature { title: tr("Live Codex limits"), hint: tr("Read usage via the local CLI"), flag: |r| &mut r.live_limits },
     ]
 }
+fn effects()->[Feature;8]{
+    [
+        Feature { title: colors::label("Значки ИИ", "AI logos"), hint: colors::label("Логотип и процент в панели", "Provider logo and percentage"), flag: |r| &mut r.agent_marks },
+        Feature { title: colors::label("Дата цифрами", "Numeric date"), hint: colors::label("День, месяц и год", "Day, month and year"), flag: |r| &mut r.date_digits },
+        Feature { title: colors::label("Кнопка «Пуск»", "Start button"), hint: colors::label("В середине ряда программ", "Centre among app icons"), flag: |r| &mut r.start_mid },
+        Feature { title: colors::label("Меню «Пуск»", "Start menu"), hint: colors::label("По центру экрана у панели", "Centre along the bar"), flag: |r| &mut r.menu_mid },
+        Feature { title: colors::label("Список раскладок", "Layout picker"), hint: colors::label("Нажмите на язык и выберите", "Click the language to choose"), flag: |r| &mut r.choose_keyboard },
+        Feature { title: colors::label("Соседние значки", "Nearby icons"), hint: colors::label("Увеличивать больше соседей", "Widen the hover effect"), flag: |r| &mut r.wide_hover },
+        Feature { title: colors::label("Пружина", "Spring motion"), hint: colors::label("Мягкий отскок при открытии", "Bounce when panels open"), flag: |r| &mut r.panel_bounce },
+        Feature { title: colors::label("Переход к поиску", "Search transition"), hint: colors::label("Сдвиг списка в «Пуске»", "Slide Start results into view"), flag: |r| &mut r.search_slide },
+    ]
+}
 
 pub(super) fn page(l: &mut List) {
     cards(l, features(), &[(tr("Search and bar"), 3), (tr("Clipboard and files"), 2), (tr("System and Codex"), 2)]);
+}
+pub(super) fn motion(l:&mut List){
+    cards(l,effects(), &[(colors::label("Панель и движение", "Bar and motion"), 4)]);
+    let mut r = l.a.cut_top(48.).inset(12., 6.);
+    if !l.dry {
+        let n=l.ui.st.cfg.relab.motion_percent.min(100);
+        let title=colors::label("Сила эффектов","Effect strength");
+        l.ui.text(title,r.cut_left(134.),13.,500,l.ui.c.text);
+        l.ui.right(&format!("{n}%"),r,12.,600,l.ui.c.dim);
+        r.w-=50.;
+        l.ui.slider(r,n as f32/100.,None,title,Slide::ModMotion);
+    }
 }
 fn cards<const N: usize>(l: &mut List, features: [Feature; N], groups: &[(&str, usize)]) {
     let cfg = &l.ui.st.cfg;
@@ -166,7 +190,7 @@ mod tests {
             .unwrap();
             // Навигация и прокручиваемое содержимое рисуются разными слоями.
             if let Some((area, height)) = out.body {
-                if w == What::Settings(Page::Mod) {
+                if matches!(w,What::Settings(Page::Mod|Page::ModMotion)) {
                     assert!(height <= area.h, "feature list exceeds the default viewport");
                 }
                 gfx.offscreen(area.w as u32, height.ceil() as u32, 1.0, |p| {
@@ -210,6 +234,7 @@ mod tests {
                 }
                 assert_eq!(count, 11);
             }
+            if page == Page::ModMotion {assert_eq!(spots.iter().filter(|s| matches!(s.role,Role::Toggle(_))).count(),effects().len());}
             if page == Page::Mod {
                 assert_eq!(spots.iter().filter(|s| matches!(s.role, Role::Toggle(_))).count(), features().len());
                 for feature in features() {
@@ -233,9 +258,9 @@ mod tests {
         original.relab.pins_by_desktop.insert("office".into(), vec!["mail".into()]);
         let values = |c: &Config| {
             let mut r = c.relab.clone();
-            features().map(|f| *(f.flag)(&mut r))
+            features().into_iter().chain(effects()).map(|f| *(f.flag)(&mut r)).collect::<Vec<_>>()
         };
-        for (i, feature) in features().into_iter().enumerate() {
+        for (i, feature) in features().into_iter().chain(effects()).enumerate() {
             let mut changed = original.clone();
             feature.flip(&mut changed);
             let mut expected = values(&original);

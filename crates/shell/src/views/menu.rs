@@ -132,6 +132,7 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
             v.extend(smooth_core::i18n::locales().iter().map(|l| line(l.code, l.name())));
             v
         }
+        Menu::Keyboards => smooth_platform::keyboard::choices().into_iter().map(|(id,name)| i(g::KEYBOARD,&name,Act::ChooseKeyboard(id))).collect(),
         Menu::Power => vec![
             i(g::LOCK, tr("Lock"), Act::Session(Session::Lock)),
             i(g::MOON, tr("Sleep"), Act::Session(Session::Sleep)),

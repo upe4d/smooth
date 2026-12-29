@@ -30,6 +30,7 @@ fn page(p: Page) -> (char, &'static str) {
         Page::Smart => (g::KEYBOARD, colors::label("Умная раскладка", "Smart layout")),
         Page::Tools => (g::CALC, colors::label("Мультитул", "Multitool")),
         Page::ModColors => (g::BRUSH, tr("Colours")),
+        Page::ModMotion => (g::SPEED, colors::label("Вид и движение","Look and motion")),
         Page::ModPosition => (g::PIN, tr("Placement")),
         Page::Home => (g::HOME, tr("Home panel")),
         Page::Search => (g::SEARCH, tr("Start and search")),
@@ -330,6 +331,7 @@ fn rows(l: &mut List, p: Page) {
             }
         }
         Page::ModColors => colors::page(l),
+        Page::ModMotion => relab::motion(l),
         Page::ModPosition => relab::placement(l),
         Page::ModBar => {
             relab::notice(
@@ -432,6 +434,7 @@ fn rows(l: &mut List, p: Page) {
             l.toggle(tr("Do not disturb"), tr("New ones wait quietly in the home panel"), cfg.alerts.do_not_disturb, |c| c.alerts.do_not_disturb ^= true);
             l.toggle(tr("Show in the pill"), "", cfg.alerts.in_pill, |c| c.alerts.in_pill ^= true);
             l.pick(tr("For how long"), "", picks!(cfg.alerts.seconds, alerts.seconds; tr("4 s") => 4, tr("6 s") => 6, tr("10 s") => 10, tr("20 s") => 20));
+            l.toggle(colors::label("Оставлять плеер в капсуле","Keep player in pill"), colors::label("Если выключено, плеер скроется через указанное выше время","When off, the player hides after the time above"), cfg.relab.keep_media, |c| c.relab.keep_media ^= true);
             l.toggle(tr("Offer login codes"), tr("A code from a message is one click from the clipboard"), cfg.alerts.codes, |c| c.alerts.codes ^= true);
             l.toggle(tr("Screenshots"), tr("They wait in the pill for a moment, to be dragged where you need them"), cfg.alerts.shots, |c| c.alerts.shots ^= true);
             l.section("T3 Code");

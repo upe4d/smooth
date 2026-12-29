@@ -119,6 +119,15 @@ pub fn next() {
         ask(h, to);
     }
 }
+// Проверяем, что выбранная раскладка всё ещё установлена.
+pub fn choices() -> Vec<(isize,String)> {
+    installed().into_iter().map(|id| (id, from_language_id(id as u16).name)).collect()
+}
+pub fn choose(id:isize) {
+    if installed().contains(&id) {
+        if let Some((h,_))=active(unsafe {GetForegroundWindow()}) {ask(h,id);}
+    }
+}
 fn ask(h: isize, to: isize) {
     let _ = unsafe { PostMessageW(Some(hwnd(h)), WM_INPUTLANGCHANGEREQUEST, WPARAM(0), LPARAM(to)) };
 }

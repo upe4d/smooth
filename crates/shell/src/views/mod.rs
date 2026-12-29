@@ -162,6 +162,7 @@ pub fn key(st: &State, w: &What) -> Key {
         What::Home => ("home".into(), format!("{:?}", st.tab)),
         What::Clips => (format!("clips{}", st.peek), format!("{:?}", st.sort)),
         // The results are chrome, not a list, and the panel changes size: a page change.
+        What::Start if st.cfg.relab.search_slide => ("start-slide".into(),st.draft(Field::Search).trim().is_empty().to_string()),
         What::Start => (format!("start{}", st.draft(Field::Search).trim().is_empty()), String::new()),
         What::Update => (format!("update{:?}", std::mem::discriminant(&st.update.stage)), String::new()),
         What::Settings(p) => (if p.is_mod() { "mods" } else { "settings" }.into(), format!("{p:?}")),

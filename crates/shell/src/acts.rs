@@ -218,6 +218,7 @@ impl App {
             Act::StashCopy(id) => self.copy_item(id),
             Act::Sort(s) => self.sort_clips(s),
             Act::Edit(p) => self.draw_on(p),
+            Act::ChooseKeyboard(id) => smooth_platform::keyboard::choose(id),
             Act::NextLayout => {
                 if self.st.cfg.relab.click_layout {
                     smooth_platform::keyboard::next();

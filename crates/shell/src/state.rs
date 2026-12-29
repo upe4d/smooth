@@ -61,6 +61,7 @@ pub enum Quick {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Menu {
+    Keyboards,
     App(String),
     StartApp(String),
     StartFolder(u32),
@@ -88,6 +89,7 @@ pub enum Page {
     Smart,
     Tools,
     ModColors,
+    ModMotion,
     ModPosition,
     Home,
     Search,
@@ -100,7 +102,7 @@ pub enum Page {
 }
 impl Page {
     pub const ALL: [Page; 11] = [Page::General, Page::Look, Page::Bar, Page::Home, Page::Search, Page::Alerts, Page::Keys, Page::Ai, Page::Feeds, Page::Privacy, Page::About];
-    pub const MODS: [Page; 6] = [Page::Mod, Page::Tools, Page::Smart, Page::ModBar, Page::ModPosition, Page::ModColors];
+    pub const MODS: [Page; 7] = [Page::Mod, Page::ModMotion, Page::Tools, Page::Smart, Page::ModBar, Page::ModPosition, Page::ModColors];
 
     pub fn is_mod(self) -> bool {
         Self::MODS.contains(&self)
@@ -145,6 +147,7 @@ pub enum Slide {
     App(String),
     Seek,
     Channel(u8),
+    ModMotion,
     Transparency,
     Tint,
     IconSize,
@@ -219,6 +222,7 @@ pub enum Act {
     /// Draw on a picture.
     Edit(String),
     /// Show this picture large, so that text can be taken from it.
+    ChooseKeyboard(isize),
     NextLayout,
     ReadText(String),
     TodoDone(usize),
@@ -425,6 +429,7 @@ pub struct State {
     pub wanted: RefCell<HashSet<String>>,
 
     pub track: Option<os::media::Track>,
+    pub media_started: Option<Instant>,
     pub players: Vec<os::media::Player>,
     pub cover: Option<(Arc<Pixels>, Rc<Bitmap>, Option<Color>)>,
     pub levels: [f32; os::audio::BANDS],
@@ -532,6 +537,7 @@ impl State {
             icons: Default::default(),
             wanted: Default::default(),
             track: None,
+            media_started: None,
             players: vec![],
             cover: None,
             levels: Default::default(),
@@ -695,8 +701,12 @@ impl State {
             own
         }
     }
+    pub fn media_end(&self) -> Option<Instant> {
+        self.media_started.map(|t| t + Duration::from_secs(self.cfg.alerts.seconds as u64))
+    }
     pub fn pill(&self) -> Pill {
         let now = Instant::now();
+        let media = self.cfg.relab.keep_media || self.media_end().is_some_and(|end| now < end);
         let toast = self.toast.as_ref().map(|t| t.until).filter(|t| *t > now);
         let shot = self.shot.map(|s| s.until).filter(|t| *t > now);
         if self.volume_until.is_some_and(|t| t > now) {
@@ -710,13 +720,13 @@ impl State {
             Pill::Code
         } else if self.timer.is_some() {
             Pill::Timer
-        } else if self.track.as_ref().is_some_and(|t| t.playing) {
+        } else if media && self.track.as_ref().is_some_and(|t| t.playing) {
             Pill::Media
         } else if let Some((start, title)) = self.next_event() {
             Pill::Next(start, title.into())
         } else if !self.busy_agents().is_empty() {
             Pill::Agents
-        } else if self.track.is_some() {
+        } else if self.cfg.relab.keep_media && self.track.is_some() {
             Pill::Media
         } else {
             Pill::Idle

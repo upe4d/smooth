@@ -123,6 +123,32 @@ mod tests {
         Gfx::fonts().unwrap()
     }
     #[test]
+    fn media_timeout_releases_pill_without_stopping_chrome() {
+        use std::time::{Duration, Instant};
+        let (mut ctx, mut st) = screen(1366.0, 768.0);
+        let sh = shared();
+        st.cfg.bar.order = vec![Island::Status, Island::Pill, Island::Apps];
+        st.cfg.bar.show_greeting = false;
+        st.cfg.alerts.seconds = 6;
+        st.track = Some(smooth_platform::media::Track {
+            app:"Chrome".into(), title:"Video".into(), artist:String::new(), cover:None,
+            playing:true, position:0., duration:120., at:Instant::now(), can_next:false,
+            can_prev:false, can_seek:false, sources:1,
+        });
+        st.media_started = Some(Instant::now());
+        let visible = |s: &State, ctx: &mut _| islands(s,&sh,ctx,None).iter().any(|v| v.0==Island::Pill);
+        assert!(visible(&st,&mut ctx));
+        st.media_started = Some(Instant::now()-Duration::from_secs(7));
+        assert!(!visible(&st,&mut ctx));
+        assert!(st.track.as_ref().unwrap().playing);
+        st.cfg.relab.keep_media = true;
+        assert!(visible(&st,&mut ctx));
+        st.cfg.relab.keep_media = false;
+        st.track.as_mut().unwrap().playing = false;
+        assert!(!visible(&st,&mut ctx));
+    }
+
+    #[test]
     fn idle_greeting_releases_space_but_events_and_open_panels_keep_their_anchor() {
         use crate::state::{Timer, What};
         use crate::views;

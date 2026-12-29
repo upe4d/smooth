@@ -63,8 +63,9 @@ pub fn draw(ui: &mut Ui, r: Rect, layout: &Layout) {
     }
     let label = label(layout);
     let switch = ui.st.cfg.relab.click_layout;
-    let spot = ui.spot(rect(r.x, 4.0, r.w, r.h - 8.0), &label, 8.0, if switch { Act::NextLayout } else { Act::None });
-    if !switch {
+    let picker=ui.st.cfg.relab.choose_keyboard;
+    let spot = ui.spot(rect(r.x, 4.0, r.w, r.h - 8.0), &label, 8.0, if picker { Act::Open(crate::state::What::Menu(crate::state::Menu::Keyboards)) } else if switch { Act::NextLayout } else { Act::None });
+    if !switch && !picker {
         spot.role = Role::Text;
         spot.glow = None;
     }

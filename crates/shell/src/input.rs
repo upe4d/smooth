@@ -624,6 +624,7 @@ impl App {
                     self.dirty |= topic::MEDIA;
                 }
             }
+            Slide::ModMotion => self.set(|c| c.relab.motion_percent = (v.clamp(0.,1.) * 100.).round() as u8),
             Slide::Transparency => {
                 let b = self.st.color_block;
                 self.set(|c| c.relab.appearance.target(b).transparency = Some((v * 100.).round() as u8));
