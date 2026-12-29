@@ -1,11 +1,17 @@
-# Changing Smooth
+# Contributing to Smooth · Creative Relab
+
+[Как создать мод и отправить PR](docs/MODS.ru.md) · [Build a mod and open a PR](docs/MODS.en.md)
+
+For Creative Relab, target **upe4d/smooth** on **main**. Please keep each PR focused on one change. The release instructions below describe the upstream project. Contributors do not need to publish a release.
+
+## Changing Smooth
 
 Start with [docs/DESIGN.md](docs/DESIGN.md); it is short and says which rules must hold.
 Questions about the code are welcome in `#development` on [Discord](https://discord.gg/ypYdthMUR6); bugs and changes belong here on GitHub.
 
 ## Building
 
-[Rust](https://rustup.rs) and the Visual Studio C++ build tools are all that is needed.
+[Rust](https://rustup.rs) and the Visual Studio C++ build tools are required. The Windows build also uses the .NET Framework 4.x C# compiler and WPF UI Automation assemblies.
 
 ```
 cargo build -p smooth-shell --profile fast     builds in seconds, runs like the release
@@ -48,7 +54,7 @@ everything the others have. At the top of a file:
 Look at the result with `smooth --render settings-general out.png de`, and at narrow places such as `quick`, `home`, `settings-bar` and `settings-ai`.
 The command names the texts that were cut.
 
-## Making a release
+## Making a release (upstream maintainers only)
 
 1. Write a section `## x.y.z` at the top of [CHANGELOG.md](CHANGELOG.md). It is the text of the release and what people read before they update.
    Use headings, lists and plain sentences; the program shows nothing else.

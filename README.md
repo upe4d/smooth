@@ -4,6 +4,18 @@
 
 [Скачать мод для Windows x64](https://github.com/upe4d/smooth/releases/tag/relab-0.6.0-mods.1.2.2) · [Инструкция](docs/CREATIVE_RELAB.md) · [English guide](docs/layout-flags-app-priority.md) · [Авторы идей и кода](docs/MOD_CREDITS.md)
 
+## Приглашаем разработчиков · Build a mod with us
+
+Хотите изменить поведение панели или добавить свой инструмент? Предложите идею или пришлите мод в **Creative Relab**. Начните с одной функции, которую можно отключить. В руководстве есть рабочий пример «Скрыть дату».
+
+[Предложить мод](https://github.com/upe4d/smooth/issues/new?template=mod-ru.md) · [Инструкция на русском](docs/MODS.ru.md) · [Пример кода](docs/examples/hide-date.patch)
+
+Have an idea for the bar? Build a small, optional feature with us. You can start with a sketch or send a pull request to **upe4d/smooth**. Try the “Hide date” example to see how a setting reaches the bar.
+
+[Propose a mod](https://github.com/upe4d/smooth/issues/new?template=mod-en.md) · [English developer guide](docs/MODS.en.md) · [Browse proposals](https://github.com/upe4d/smooth/issues)
+
+## О сборке · About this fork
+
 Это независимая сборка [Smooth 0.6.0](https://github.com/fursonek/smooth/releases/tag/v0.6.0). Нажмите правой кнопкой на панель и выберите **Моды**. Внутри пять разделов. В «Функциях» можно по отдельности переключить 14 доработок. В «Панели» настраиваются раскладка, приветствие, буфер и приоритет программ. В «Расположении» выбирается место каждого блока. В «Цветах» можно оформить всю панель или отдельные элементы.
 
 ## Mods 1.2.2 · Умная раскладка / Smart layout

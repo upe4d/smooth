@@ -1,0 +1,60 @@
+diff --git a/crates/core/src/relab.rs b/crates/core/src/relab.rs
+--- a/crates/core/src/relab.rs
++++ b/crates/core/src/relab.rs
+@@ -11,6 +11,8 @@
+ pub struct Relab {
+     #[serde(skip_serializing_if = "Appearance::empty")]
+     pub appearance: Appearance,
++    /// Скрываем только дату на панели, не меняя календарь и часы.
++    pub hide_bar_date: bool,
+     pub app_priority: bool,
+     pub smart_enabled: bool,
+     pub smart_auto: bool,
+@@ -44,6 +46,7 @@
+     fn default() -> Self {
+         Self {
+             appearance: Appearance::default(),
++            hide_bar_date: false,
+             app_priority: true,
+             smart_enabled: false,
+             smart_auto: true,
+@@ -189,3 +192,12 @@
+     a.target(cpu).colors.clear();
+     assert_eq!(a.color(cpu, "text"), Some(123));
+ }
++
++#[test]
++fn hide_date_is_opt_in() {
++    let mut settings: Relab = toml::from_str("").unwrap();
++    assert!(!settings.hide_bar_date);
++    settings.hide_bar_date = true;
++    let saved = toml::to_string(&settings).unwrap();
++    assert_eq!(toml::from_str::<Relab>(&saved).unwrap(), settings);
++}
+diff --git a/crates/shell/src/views/settings.rs b/crates/shell/src/views/settings.rs
+--- a/crates/shell/src/views/settings.rs
++++ b/crates/shell/src/views/settings.rs
+@@ -284,6 +284,7 @@
+                 "",
+                 picks!(cfg.bar.keyboard_indicator, bar.keyboard_indicator; tr("Flag") => KeyboardIndicator::Flag, tr("Text") => KeyboardIndicator::Text, tr("Hide") => KeyboardIndicator::Hidden),
+             );
++            l.toggle(colors::label("Скрыть дату", "Hide date"), "", cfg.relab.hide_bar_date, |c| c.relab.hide_bar_date ^= true);
+             l.toggle(tr("Show greeting"), tr("The clock still opens Home when the greeting is hidden"), cfg.bar.show_greeting, |c| c.bar.show_greeting ^= true);
+             l.toggle(tr("Clipboard"), tr("Show a separate button for clipboard history"), cfg.bar.order.contains(&Island::Clipboard), |c| c.bar.toggle_clipboard());
+             l.toggle(tr("App priority"), tr("Drag from the overflow or choose Show first on the bar"), cfg.relab.app_priority, |c| c.relab.app_priority ^= true);
+diff --git a/crates/shell/src/views/bar.rs b/crates/shell/src/views/bar.rs
+--- a/crates/shell/src/views/bar.rs
++++ b/crates/shell/src/views/bar.rs
+@@ -350,8 +350,10 @@
+             }
+             let now = smooth_core::i18n::long_date(day) + ", " + &st.clock(minutes(st.now));
+             chunk(f, tr("Home"), now, Act::Toggle(What::Home), &mut |f| {
+-                f.text(&format!("{} {}", weekday_short(day.weekday()), day.d), 13.0, 400, col("date", c.dim));
+-                f.gap(7.0);
++                if !st.cfg.relab.hide_bar_date {
++                    f.text(&format!("{} {}", weekday_short(day.weekday()), day.d), 13.0, 400, col("date", c.dim));
++                    f.gap(7.0);
++                }
+                 f.sized(&st.clock(minutes(st.now)), &st.clock(20 * 60), 13.5, 600, col("clock", c.text));
+             });
+             f.gap(6.0);
