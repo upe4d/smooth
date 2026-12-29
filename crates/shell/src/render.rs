@@ -41,7 +41,8 @@ pub fn run(args: &[String]) -> Result<()> {
         let scale: f32 = val("scale").and_then(|s| s.parse().ok()).unwrap_or(1.0);
         let mut st = demo(!has("light"), val("wall"), val("accent").and_then(Color::parse));
         if has("tools-on") {
-            st.drafts.insert(Field::ToolQuery, TextBox::new("10 км в м"));
+            st.cfg.relab.favorites_tools=st.catalog.iter().take(3).map(|t|t.id.clone()).collect();
+            st.drafts.insert(Field::ToolQuery, TextBox::new(if has("bad-area") {"100 кв м в см"} else if has("en") {"100 m² to cm²"} else {"100 кв м в кв см"}));
             st.cfg.relab.memo_enabled = true;
             st.cfg.relab.aliases_enabled = true;
             st.cfg.relab.units = true;
@@ -230,11 +231,13 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             st.pin_drag = Some(d);
             What::Start
         }
-        "search-layout" | "search-layout-off" => {
+        "search-tools" | "search-miles" | "search-choices" | "search-layout" | "search-layout-off" => {
             // Воспроизводимый пример для документации, без пользовательских приложений и истории.
 
             st.apps[1].name = "Блокнот".into();
-            let query = if name == "search-layout" { "блокнот" } else { ",kjryjn" };
+            st.cfg.relab.units=true;
+            st.cfg.relab.favorites_tools=st.catalog.iter().take(7).map(|t|t.id.clone()).collect();
+            let query = if name=="search-tools" {"мультитул"} else if name=="search-miles" {"1 км в милях"} else if name=="search-choices" {"1 км"} else if name == "search-layout" { "блокнот" } else { ",kjryjn" };
             st.drafts.insert(Field::Search, TextBox::new(query));
             st.field = Some(Field::Search);
             st.results = crate::search::results(st, query);

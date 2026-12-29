@@ -401,7 +401,51 @@ impl App {
         self.timers.iter().any(|x| x.0 == t)
     }
 
+    // Явная проверка в работающей панели. Не открывает сайты и не пишет в буфер.
+    fn verify_tools(&mut self) -> Option<String> {
+        self.open(What::Settings(Page::Tools),None,None);
+        self.settle();
+        let sheet=self.screen(self.st.monitor)?.surface(Slot::Sheet)?;
+        let toggle=(0..100).filter_map(|i|sheet.page.spot(Place::Body(i))).find(|s|matches!(s.role,crate::ui::Role::Toggle(_)))?.act.clone();
+        let before=self.st.cfg.relab.favorites_tools.clone();
+        let pending=self.unsaved.config;
+        self.act(toggle.clone(),self.keyboard());
+        let changed=self.st.cfg.relab.favorites_tools!=before;
+        self.act(toggle,self.keyboard());
+        self.st.cfg.relab.favorites_tools=before.clone();
+        self.unsaved.config=pending;
+        let mut report=format!("toggle={changed} selected={}\n",before.len());
+        self.set_field(Some(Field::ToolQuery));
+        for ch in "100 кв м в кв см".chars(){self.typed(ch);}
+        self.settle();
+        report+=&format!("area={:?}\n",smooth_core::tools::panel(&self.st.cfg.relab,self.st.draft(Field::ToolQuery)));
+        self.fold_settings(true);
+        self.event(Ev::RestoreSheet);
+        report+=&format!("restore={}\n",self.panel()==Some(&What::Settings(Page::Tools)) && self.st.draft(Field::ToolQuery)=="100 кв м в кв см");
+        self.st.drafts.remove(&Field::ToolQuery);
+        self.close(false);
+        self.open(What::Start,None,None);
+        for query in ["100 см в метры","1 км в милях","100 кв м в см","мультитул"]{
+            self.st.drafts.insert(Field::Search,TextBox::default());
+            for ch in query.chars(){self.typed(ch);}
+            self.settle();
+            let action=match self.st.results.first().map(|h|&h.act){
+                Some(Act::Copy(v))=>format!("copy {v}"),
+                Some(Act::Open(What::Settings(_)))=>"settings".into(),
+                _=>"other".into()
+            };
+            let count=self.st.results.iter().filter(|h|matches!(&h.act,Act::Url(u) if u.starts_with("https://tools.crrl.ru/"))).count();
+            report+=&format!("{query} => {action} sites={count}\n");
+        }
+        self.close(false);
+        self.open(What::Settings(Page::Tools),None,None);
+        Some(report)
+    }
     pub fn main_loop(&mut self) {
+        if self.run.mods && std::env::var_os("SMOOTH_VERIFY_TOOLS").is_some(){
+            let result=self.verify_tools().unwrap_or_else(||"no sheet".into());
+            let _=std::fs::write(util::data_dir().join("tools-check.txt"),result);
+        }
         while !self.quit {
             let next = self.settle();
             // The compositor sends what was changed from inside `GetMessageW`. Waiting in any
@@ -776,10 +820,21 @@ impl App {
 
     fn event(&mut self, e: Ev) {
         match e {
+            Ev::RestoreSheet => {
+                if let Some(page)=self.st.resume_page{
+                    win::park_task(self.st.task_handle);
+                    self.open(What::Settings(page),None,None);
+                }
+            }
+            Ev::DismissSheet => {
+                if matches!(self.panel(),Some(What::Settings(_))){self.close(true);}
+                else{self.end_settings_task();}
+            }
             Ev::Active(h, on) => {
                 if !self.screens.iter().any(|s| s.input == h) {
                     return;
                 }
+                if !on && matches!(self.panel(), Some(What::Settings(_))) && wins::foreground()==h {return;}
                 self.active = on;
                 if self.tray_menu.is_some() {
                     self.tray_foreground(false);
@@ -799,6 +854,10 @@ impl App {
                         self.close_menu();
                     }
                     if matches!(self.panel(), Some(What::Settings(_) | What::Welcome(_))) {
+                        if matches!(self.panel(),Some(What::Settings(_))) && !self.st.cfg.relab.pin_settings && self.st.task_handle!=0 && self.shown.menu.is_none() {
+                            self.fold_settings(false);
+                            return;
+                        }
                         // What is typed now goes elsewhere.
                         self.set_field(None);
                     }
@@ -1485,7 +1544,7 @@ impl App {
         let win_only = !self.run.trial && self.game && g.win_key;
         keys::WIN_ONLY.store(win_only, Relaxed);
         keys::WIN.store(on && g.win_key, Relaxed);
-        let alt_tab = !self.run.trial && g.alt_tab;
+        let alt_tab = !self.run.trial && g.alt_tab && self.st.task_handle==0;
         keys::ALT_TAB.store(alt_tab, Relaxed);
         keys::VOLUME.store(on && g.media_keys, Relaxed);
         // The list of Windows does the job when ours has nothing to show.
@@ -1701,7 +1760,7 @@ impl App {
         self.covered = covered;
         // The settings stay open next to other windows, but not on top of a video.
         if self.shown.panel.as_ref().is_some_and(|p| matches!(p.what, What::Settings(_)) && wins::fullscreen(front) == Some(p.monitor)) {
-            self.close(false);
+            if !self.st.cfg.relab.pin_settings {self.fold_settings(false);}
         }
         self.aside();
     }
@@ -1865,6 +1924,13 @@ impl App {
                 screen.vanish(false);
             }
         }
+        if let What::Settings(page)=&what {
+            self.st.resume_page=Some(*page);
+            if self.st.task_handle==0 && !self.run.hands_off {
+                self.st.task_handle=win::settings_task();
+                self.take_keys();
+            }
+        }
         let fresh = self.panel() != Some(&what);
         let was = std::mem::take(&mut self.soft);
         self.shown.panel = Some(Panel { what: what.clone(), monitor, from: from.unwrap_or(rect(0.0, 0.0, 0.0, 0.0)) });
@@ -1963,7 +2029,21 @@ impl App {
         }
     }
     /// Close what is open. `back`: return the keyboard to whoever had it.
+    fn end_settings_task(&mut self){
+        self.st.resume_page=None;
+        let h=std::mem::take(&mut self.st.task_handle);
+        if h!=0 {win::destroy(h); self.take_keys();}
+    }
+    pub fn fold_settings(&mut self,back:bool){
+        if self.st.task_handle!=0 && matches!(self.panel(),Some(What::Settings(_))){
+            self.close_inner(back);
+        }
+    }
     pub fn close(&mut self, back: bool) {
+        if matches!(self.panel(),Some(What::Settings(_))) {self.end_settings_task();}
+        self.close_inner(back)
+    }
+    fn close_inner(&mut self, back: bool) {
         if matches!(self.grab, crate::input::Grab::Start { .. }) {
             win::capture(None);
             self.let_go();

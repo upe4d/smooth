@@ -41,7 +41,13 @@ fn list_height(st: &State, visible: bool) -> f32 {
     HEADER + pins + files + apps
 }
 
+pub fn tools_grid(st:&State)->bool{
+    matches!(st.draft(Field::Search).trim().to_lowercase().as_str(),"мультитул"|"multitool"|"crrl")
+}
 pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
+    if tools_grid(st) {
+        return (800f32.min(ctx.w-24.), 132.+st.results.len().div_ceil(2) as f32 *46.);
+    }
     if searching(st) {
         let list = (st.results.len().min(ROWS) as f32 * ROW).max(CARD + 3.0 * LINE);
         // Enough for any of them, so that it stays as it is while going through the list.
@@ -287,8 +293,22 @@ pub fn body(ui: &mut Ui) {
 
 fn results(ui: &mut Ui, mut a: Rect) {
     let (st, c) = (ui.st, ui.c);
+    if tools_grid(st) {
+        let ru=smooth_core::i18n::language_code()=="ru";
+        ui.text(if ru {"Избранное · нажмите на название, чтобы открыть сайт"}else{"Favourites · click a name to open the website"},a.cut_top(30.),13.,500,c.dim);
+        let width=a.w/2.;
+        for (i,h) in st.results.iter().enumerate(){
+            let q=rect(a.x+(i%2) as f32*width,a.y+(i/2) as f32*46.,width,46.).inset(3.,3.);
+            let settings=matches!(h.act,Act::Open(_));
+            let name=if settings {if ru {"Выбрать сайты"}else{"Choose websites"}}else{h.title.as_str()};
+            ui.button(q,Some(if settings{g::SETTINGS}else{g::GLOBE}),name,if i==st.selected{Kind::Primary}else{Kind::Normal},Act::Result(i));
+        }
+        return;
+    }
     let mut foot = a.cut_bottom(20.0);
-    for (key, what) in [("Enter", tr("Open")), ("Ctrl + Enter", tr("As administrator")), ("↑ ↓", tr("Choose")), ("Esc", tr("Close"))] {
+    let copying=st.results.get(st.selected).is_some_and(|h|matches!(h.act,Act::Copy(_)));
+    for (key, what) in [("Enter", if copying {tr("Copy")}else{tr("Open")}), ("Ctrl + Enter", tr("As administrator")), ("↑ ↓", tr("Choose")), ("Esc", tr("Close"))] {
+        if copying && key=="Ctrl + Enter" {continue}
         let w = ui.p.measure(key, 11.0, 600) + 12.0;
         let k = foot.cut_left(w);
         ui.p.fill(k, 6.0, c.track);
@@ -343,7 +363,7 @@ fn results(ui: &mut Ui, mut a: Rect) {
     ui.center(&h.title, side.cut_top(24.0), 16.0, 600, c.text);
     ui.center(if h.sub.is_empty() { h.kind } else { &h.sub }, side.cut_top(20.0), 12.0, 400, c.dim);
     side.cut_top(12.0);
-    ui.button(side.cut_top(36.0), None, tr("Open"), Kind::Primary, Act::Result(st.selected));
+    ui.button(side.cut_top(36.0), None, if matches!(h.act,Act::Copy(_)){tr("Copy")}else{tr("Open")}, Kind::Primary, Act::Result(st.selected));
     for (gl, l, act) in &h.more {
         if side.h < LINE {
             break;

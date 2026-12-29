@@ -61,6 +61,8 @@ impl App {
                     self.open(w, Some(at.monitor), from)
                 }
             }
+            Act::MoveSheet => {}
+            Act::MinSheet => self.fold_settings(true),
             Act::Close => self.close(true),
 
             Act::App(id) => self.app(&id, at.monitor),
@@ -408,7 +410,10 @@ impl App {
             }
             Act::Url(u) => {
                 self.expect();
-                self.close(false);
+                if matches!(self.panel(),Some(What::Settings(_))) && self.st.task_handle!=0 {
+                    if !self.st.cfg.relab.pin_settings {self.fold_settings(false);}
+                }else{self.close(false);}
+
                 let shot = u.starts_with("ms-screenclip:");
                 util::thread("open", move || {
                     if shot {
@@ -645,7 +650,7 @@ impl App {
         };
         match f {
             Field::ToolQuery => {
-                if let Some(value) = smooth_core::tools::answer(&self.st.cfg.relab, &text) {
+                if let Some(value) = smooth_core::tools::panel(&self.st.cfg.relab, &text) {
                     if self.copy(&value) { self.say(tr("Copied"), &value); }
                 }
             }

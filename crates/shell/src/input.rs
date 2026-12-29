@@ -21,6 +21,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::*;
 
 /// What the held mouse button is doing. Screens are given by their input window.
 pub enum Grab {
+    Sheet(f32,f32),
     None,
     /// Pressed on a place; it counts when released on the same one.
     Press {
@@ -187,6 +188,10 @@ impl App {
                     }
                     _ => {}
                 }
+            }
+            Grab::Sheet(dx,dy) => {
+                self.st.sheet_offset=(x-dx,y-dy);
+                self.dirty |= topic::VIEW;
             }
             Grab::Slide(s, r, thick) => {
                 let (s, r, thick) = (s.clone(), *r, *thick);
@@ -419,6 +424,7 @@ impl App {
         }
         win::capture(Some(h));
         self.grab = match (&spot.act, button) {
+            (Act::MoveSheet,Button::Left) => Grab::Sheet(x-self.st.sheet_offset.0,y-self.st.sheet_offset.1),
             (Act::Slide(s), Button::Left) => {
                 let thick = spot.r.h > 26.0;
                 self.slide(s, r, thick, x);
@@ -580,7 +586,7 @@ impl App {
                 self.shown.cargo = None;
                 self.dirty |= topic::VIEW;
             }
-            Grab::Text(..) => {}
+            Grab::Sheet(..) | Grab::Text(..) => {}
         }
     }
 
@@ -1019,7 +1025,7 @@ impl App {
             VK_TAB => return self.step(if shift { -1 } else { 1 }),
             VK_UP | VK_DOWN if menu => return self.step(if k == VK_UP { -1 } else { 1 }),
             VK_UP | VK_DOWN if searching && self.focus.is_none() => {
-                let n = self.st.results.len().min(crate::views::start::ROWS);
+                let n = if crate::views::start::tools_grid(&self.st){self.st.results.len()}else{self.st.results.len().min(crate::views::start::ROWS)};
                 if n > 0 {
                     self.st.selected = (self.st.selected + if k == VK_UP { n - 1 } else { 1 }) % n;
                     self.dirty |= topic::SEARCH;

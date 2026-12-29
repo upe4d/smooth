@@ -173,6 +173,8 @@ pub enum Claude {
 /// What happens when something is clicked.
 #[derive(Clone)]
 pub enum Act {
+    MoveSheet,
+    MinSheet,
     None,
     Open(What),
     Toggle(What),
@@ -454,6 +456,9 @@ pub struct State {
 
     pub weather: Option<Weather>,
     pub catalog: Vec<crate::catalog::Tool>,
+    pub sheet_offset: (f32,f32),
+    pub resume_page: Option<Page>,
+    pub task_handle: isize,
     pub catalog_live: bool,
     pub towns: Vec<Town>,
     pub events: Vec<Event>,
@@ -551,6 +556,9 @@ impl State {
             tray: vec![],
             weather: None,
             catalog: crate::catalog::bundled(),
+            sheet_offset: (0.,0.),
+            resume_page: None,
+            task_handle: 0,
             catalog_live: false,
             towns: vec![],
             events: vec![],

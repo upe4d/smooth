@@ -34,6 +34,8 @@ pub enum Ime {
 /// What happened, in the order it happened. The first number is the window, points are desktop pixels.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Ev {
+    RestoreSheet,
+    DismissSheet,
     Move(isize, i32, i32),
     Leave(isize),
     Press(isize, Button, i32, i32),
@@ -298,6 +300,40 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
 pub const CLASS: PCWSTR = w!("SmoothShell");
 const HOST: PCWSTR = w!("SmoothShellHost");
 
+// Оверлей панели занимает весь экран. Для Alt+Tab нужна отдельная запись настроек.
+unsafe extern "system" fn task_proc(h:HWND,m:u32,w:WPARAM,l:LPARAM)->LRESULT{
+    unsafe{
+        match m{
+            WM_CLOSE=>{push(Ev::DismissSheet);return LRESULT(0)}
+            WM_SIZE if w.0==SIZE_RESTORED as usize && IsWindowVisible(h).as_bool()=>{
+                push(Ev::RestoreSheet);
+                return LRESULT(0)
+            }
+            WM_SYSCOMMAND if w.0 & 0xfff0 == SC_RESTORE as usize=>{push(Ev::RestoreSheet);return LRESULT(0)}
+            WM_ACTIVATE if w.0 & 0xffff != WA_INACTIVE as usize=>push(Ev::RestoreSheet),
+            _=>{}
+        }
+        DefWindowProcW(h,m,w,l)
+    }
+}
+pub fn park_task(handle:isize){
+    unsafe {
+        if handle!=0 && !IsIconic(hwnd(handle)).as_bool(){
+            let _=ShowWindow(hwnd(handle),SW_SHOWMINNOACTIVE);
+        }
+    }
+}
+pub fn settings_task()->isize{
+    unsafe{
+        let Ok(hi)=GetModuleHandleW(None) else{return 0};
+        let name=w!("SmoothRelabSettingsTask");
+        let wc=WNDCLASSW{lpfnWndProc:Some(task_proc),hInstance:hi.into(),lpszClassName:name,..Default::default()};
+        RegisterClassW(&wc);
+        let Ok(h)=CreateWindowExW(WS_EX_APPWINDOW,name,w!("Smooth · Creative Relab"),WS_OVERLAPPEDWINDOW,0,0,360,180,None,None,Some(hi.into()),None) else{return 0};
+        let _=ShowWindow(h,SW_SHOWMINNOACTIVE);
+        id(h)
+    }
+}
 pub fn register() -> Result<()> {
     unsafe {
         let hi = GetModuleHandleW(None)?;

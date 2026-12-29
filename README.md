@@ -2,7 +2,26 @@
 
 [Другие программы Creative Relab](https://tools.crrl.ru/software/)
 
-[Скачать мод для Windows x64](https://github.com/upe4d/smooth/releases/tag/relab-0.6.0-mods.1.2.2) · [Инструкция](docs/CREATIVE_RELAB.md) · [English guide](docs/layout-flags-app-priority.md) · [Авторы идей и кода](docs/MOD_CREDITS.md)
+[Скачать мод для Windows x64](https://github.com/upe4d/smooth/releases/tag/relab-0.6.0-mods.1.3.0) · [Инструкция](docs/CREATIVE_RELAB.md) · [English guide](docs/layout-flags-app-priority.md) · [Авторы идей и кода](docs/MOD_CREDITS.md)
+
+## 1.3.0 · Мультитул / Multitool
+
+**Как посчитать.** Откройте Пуск Smooth. Введите `1 км`, выберите нужную строку и нажмите Enter. Ответ скопируется. Можно сразу написать `1 км в милях` или `100 см в метры`. Для площади укажите квадратные единицы с обеих сторон, например `100 кв м в кв см`. Если расчёты выключены, откройте **Моды → Мультитул** и прокрутите до «Длина, площадь и вес».
+
+![Варианты для одного километра](docs/multi-search-choices.png)
+
+**Как выбрать сайты.** В разделе **Моды → Мультитул** нажмите «В избранное» справа на карточке. Введите `мультитул` в Пуске Smooth. Щёлкните по названию сайта, чтобы открыть его в браузере. Кнопка «Открыть сайт» работает и без добавления в избранное.
+
+![Мультитул и выбор сайтов](docs/multi-ru.png)
+![Избранные сайты в Пуске](docs/multi-search-tools.png)
+
+**Как посмотреть другое окно.** Потяните заголовок, чтобы сдвинуть настройки. Нажмите «Поверх окон», чтобы оставить их на экране. Кнопка «−» сворачивает настройки, Alt+Tab возвращает их, крестик закрывает. Пока настройки открыты, Alt+Tab обслуживает Windows. Это относится к настройкам Smooth и модов.
+
+[Мили](docs/multi-search-miles.png) · [Подсказка для площади](docs/multi-bad-area.png) · [Кнопки окна](docs/multi-mod.png)
+
+**English.** In Smooth Start, type `1 km` for several results or `1 km to miles` for one. Enter copies the answer. In **Mods → Multitool**, enable unit conversion and choose favourite websites. Type `multitool` in Start to open them. Drag the settings title, pin the window or minimize and return with Windows Alt+Tab. Website shortcuts open in your browser. The catalog request sends no search terms.
+
+![Multitool in English](docs/multi-en.png)
 
 ## Приглашаем разработчиков · Build a mod with us
 
@@ -16,7 +35,7 @@ Have an idea for the bar? Build a small, optional feature with us. You can start
 
 ## О сборке · About this fork
 
-Это независимая сборка [Smooth 0.6.0](https://github.com/fursonek/smooth/releases/tag/v0.6.0). Нажмите правой кнопкой на панель и выберите **Моды**. Внутри пять разделов. В «Функциях» можно по отдельности переключить 14 доработок. В «Панели» настраиваются раскладка, приветствие, буфер и приоритет программ. В «Расположении» выбирается место каждого блока. В «Цветах» можно оформить всю панель или отдельные элементы.
+Это независимая сборка [Smooth 0.6.0](https://github.com/fursonek/smooth/releases/tag/v0.6.0). Нажмите правой кнопкой на панель и выберите **Моды**. Внутри шесть разделов. В «Функциях» можно по отдельности переключить 14 доработок. В «Панели» настраиваются раскладка, приветствие, буфер и приоритет программ. В «Расположении» выбирается место каждого блока. В «Цветах» можно оформить всю панель или отдельные элементы.
 
 ## Mods 1.2.2 · Умная раскладка / Smart layout
 

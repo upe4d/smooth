@@ -104,8 +104,12 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
     if let Some(s) = smooth_core::tools::answer(&st.cfg.relab, q) {
         return vec![hit(&s, q, IconRef::Glyph(g::CALC), tr("Result"), Act::Copy(s.clone()), 1000)];
     }
+    let choices=smooth_core::tools::alternatives(&st.cfg.relab,q,smooth_core::i18n::language_code()=="ru");
+    if !choices.is_empty(){
+        return choices.into_iter().map(|s|hit(&s,q,IconRef::Glyph(g::CALC),tr("Result"),Act::Copy(s.clone()),1000)).collect();
+    }
     if smooth_core::tools::reserved(&st.cfg.relab,q) {
-        return vec![hit("10 km to m · #336699 · hex 255", "CRRL", IconRef::Glyph(g::CALC), tr("Settings"), Act::Open(What::Settings(Page::Tools)), 1000)];
+        return vec![hit(smooth_core::tools::hint(&st.cfg.relab,q,smooth_core::i18n::language_code()=="ru"), "CRRL", IconRef::Glyph(g::CALC), tr("Settings"), Act::Open(What::Settings(Page::Tools)), 1000)];
     }
     let lower = q.to_lowercase();
     let list = matches!(lower.as_str(),"мультитул"|"multitool"|"crrl");
@@ -185,7 +189,7 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
     v
 }
 pub fn reserved(st: &State, q: &str) -> bool {
-    smooth_core::tools::reserved(&st.cfg.relab,q) || smooth_core::tools::answer(&st.cfg.relab,q).is_some()
+    matches!(q.trim().to_lowercase().as_str(),"мультитул"|"multitool"|"crrl") || smooth_core::tools::reserved(&st.cfg.relab,q) || smooth_core::tools::answer(&st.cfg.relab,q).is_some()
 }
 pub fn sort(v: &mut [Hit]) {
     v.sort_by(|a, b| b.score.cmp(&a.score).then(a.title.len().cmp(&b.title.len())));
@@ -216,12 +220,12 @@ mod tests {
         st.cfg.relab.memo_enabled=true;
         st.cfg.relab.palette_tool=true;
         st.cfg.relab.base_tool=true;
-        for q in ["10км в м","10 км в м","72 F in C","5 kg to lb","#336699","rgb 51 102 153","hex 255","bin 42","dec FF"] {
+        for q in ["100 см в метры","1 км в милях","10км в м","10 км в м","72 F in C","5 kg to lb","#336699","rgb 51 102 153","hex 255","bin 42","dec FF"] {
             let hits=refresh(&st,q,&[]);
             assert_eq!(hits.len(),1);
             assert!(matches!(hits[0].act, Act::Copy(_)), "{q}");
         }
-        for q in ["заметка","10 км в","rgb 51","hex xyz"] {
+        for q in ["заметка","100 кв м в см","rgb 51","hex xyz"] {
             assert!(matches!(results(&st,q)[0].act,Act::Open(What::Settings(Page::Tools))));
         }
         st.cfg.relab.favorites_tools.push("reclip".into());

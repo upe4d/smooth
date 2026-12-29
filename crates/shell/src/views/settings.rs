@@ -93,6 +93,11 @@ pub fn draw(ui: &mut Ui, p: Page) {
     let mut a = a.inset(26.0, 16.0);
     let mut head = a.cut_top(42.0);
     ui.icon_button(head.cut_right(34.0).center(32.0, 32.0), g::CLOSE, tr("Close"), Act::Close);
+    ui.icon_button(head.cut_right(36.).center(32.,32.), '\u{E921}', colors::label("Свернуть · вернуть через Alt+Tab","Minimize · restore with Alt+Tab"), Act::MinSheet);
+    let pinned=ui.st.cfg.relab.pin_settings;
+    let pin=if pinned {colors::label("Открепить","Unpin")} else {colors::label("Поверх окон","Keep on top")};
+    ui.button(head.cut_right(136.).inset(3.,4.),Some(g::PIN),pin,if pinned{Kind::Primary}else{Kind::Normal},Act::Set(Rc::new(|c|c.relab.pin_settings^=true)));
+    ui.spot(head,colors::label("Перетащите окно","Drag window"),0.,Act::MoveSheet);
     ui.text(page(p).1, head, 20.0, 600, c.text);
     a.cut_top(8.0);
     // Measure the page by laying it out without painting.
@@ -232,6 +237,7 @@ fn rows(l: &mut List, p: Page) {
     let cfg = &st.cfg;
     match p {
         Page::General => {
+            l.toggle(colors::label("Держать настройки и моды поверх окон","Keep settings and mods on top"),colors::label("Если выключено, вернитесь через Alt+Tab","When off, return with Alt+Tab"),cfg.relab.pin_settings,|c|c.relab.pin_settings^=true);
             l.section(tr("Basics"));
             let all = smooth_core::i18n::locales();
             let label = smooth_core::i18n::find(&cfg.general.language).map_or(tr("Auto"), |l| l.name());
@@ -275,22 +281,24 @@ fn rows(l: &mut List, p: Page) {
             use colors::label;
             let r = &cfg.relab;
             let q = st.draft(Field::ToolQuery).trim();
-            let result = smooth_core::tools::answer(r, q);
-            let prompt = if q.is_empty() { label("Введите пример справа", "Try an example on the right") } else { label("Проверьте формат и переключатель", "Check format and switch") };
-            l.field(label("Вычислить · Enter копирует", "Calculate · Enter copies"), result.as_deref().unwrap_or(prompt), Field::ToolQuery, "10 км в м");
-            l.button(label("Мультитул CRRL", "CRRL Multitool"), label("Избранное в Пуске по слову «мультитул»", "Type multitool in Start for favourites"), label("Все на сайте", "All tools"), Act::Url("https://tools.crrl.ru/".into()));
+            let result = smooth_core::tools::panel(r, q);
+            let choices=smooth_core::tools::alternatives(r,q,smooth_core::i18n::language_code()=="ru").into_iter().take(3).collect::<Vec<_>>().join(" · ");
+            let prompt = if !choices.is_empty(){choices.as_str()}else{smooth_core::tools::hint(r,q,smooth_core::i18n::language_code()=="ru")};
+            l.section(label("Длина — 100 м в см     Площадь — 100 кв м в кв см     Счёт — 2+3", "Length — 100 m to cm     Area — 100 m² to cm²     Math — 2+3"));
+            l.field(label("Введите пример справа · Enter копирует ответ", "Type on the right · Enter copies the answer"), result.as_deref().unwrap_or(prompt), Field::ToolQuery, "10 км в м");
+            l.button(label("Мультитул CRRL", "CRRL Multitool"), label("В Пуске введите «мультитул», чтобы найти избранное", "Type multitool in Start for favourites"), label("Все на сайте", "All tools"), Act::Url("https://tools.crrl.ru/".into()));
             catalog_cards(l);
-            l.section(label("Локальные команды Пуска", "Local Start commands"));
-            l.toggle(label("Единицы измерения", "Unit conversion"), "10 км в м · 72 F in C · 5 kg to lb", r.units, |c| c.relab.units ^= true);
+            l.section(label("Что можно вводить в Пуске Smooth", "Local Start commands"));
+            l.toggle(label("Длина, площадь и вес", "Unit conversion"), "10 км в м · 100 кв м в кв см · 5 кг в г", r.units, |c| c.relab.units ^= true);
             l.toggle(label("Цвет HEX / RGB", "HEX / RGB colour"), "#336699 · rgb 51 102 153", r.palette_tool, |c| c.relab.palette_tool ^= true);
             l.toggle(label("Системы счисления", "Number bases"), "hex 255 · bin 42 · dec FF", r.base_tool, |c| c.relab.base_tool ^= true);
-            l.toggle(label("Сокращения поиска", "Search aliases"), "gh · yt · wiki · maps · so · crates", r.aliases_enabled, |c| c.relab.aliases_enabled ^= true);
+            l.toggle(label("Короткие команды для поиска на сайтах", "Search aliases"), label("Напишите внизу в=wiki, а в Пуске — в космос","Set find=wiki, then type find space"), r.aliases_enabled, |c| c.relab.aliases_enabled ^= true);
             if r.aliases_enabled {
                 l.field(label("Свои команды", "Custom commands"), label("Через точку с запятой", "Separate with semicolons"), Field::Aliases, "г=gh; в=wiki");
             }
             l.toggle(label("Быстрая заметка", "Quick note"), label("В Пуске введите «заметка»", "Type “memo” in Start"), r.memo_enabled, |c| c.relab.memo_enabled ^= true);
             if r.memo_enabled {
-                l.field(label("Текст заметки", "Note text"), label("Хранится открыто в relab.toml", "Saved as plain text in relab.toml"), Field::Memo, "");
+                l.field(label("Текст заметки", "Note text"), label("Не пишите здесь пароли", "Saved as plain text in relab.toml"), Field::Memo, "");
             }
         }
         Page::ModColors => colors::page(l),
@@ -572,10 +580,10 @@ const EXAMPLE: &str = r#"{"name": "Budget", "windows": [{"label": "Tokens", "use
 fn catalog_cards(l: &mut List) {
     use colors::label;
     let st = l.ui.st;
-    l.section(if st.catalog_live { label("С сайта · включите нужные для Пуска", "Online · enable tools for Start") } else { label("Встроенный каталог · для Пуска", "Bundled catalog · for Start") });
+    l.section(if st.catalog_live { label("Включите переключатель, чтобы добавить в избранное", "Online · enable tools for Start") } else { label("Включите нужные сайты для Пуска", "Bundled catalog · for Start") });
     let cols = if l.a.w < 536. { 1 } else { 2 };
     for row in st.catalog.chunks(cols) {
-        let area = l.a.cut_top(56.).inset(0.,3.);
+        let area = l.a.cut_top(76.).inset(0.,3.);
         if l.dry {continue}
         let w = (area.w+8.)/cols as f32-8.;
         for (i,t) in row.iter().enumerate() {
@@ -589,11 +597,31 @@ fn catalog_cards(l: &mut List) {
                 _ => t.title(),
             };
             ui.text(name,rect(x+12.,area.y+4.,w-74.,21.),13.,600,ui.c.text);
-            ui.text(label("Подробнее ↗", "Details ↗"),rect(x+12.,area.y+24.,w-74.,20.),12.,400,ui.c.accent);
-            ui.spot(rect(x,area.y,w-64.,area.h),name,12.,Act::Url(t.url.clone())).tip=Some(t.url.clone());
+            let desc=match t.id.as_str(){
+                "reclip"=>label("Скачать ролик по ссылке","Save a video from a link"),
+                "currency-converter"=>label("Узнать цену в другой валюте","Convert money"),
+                "percentage-calculator"=>label("Посчитать скидку","Calculate a discount"),
+                "qr-generator"=>label("Сделать QR-код из ссылки","Turn a link into a QR code"),
+                "image-converter"=>label("Например, из PNG в JPG","Change PNG to JPG"),
+                "text-counter"=>label("Посчитать слова и буквы","Count words and letters"),
+                "uuid-generator"=>label("Создать уникальный код","Create a unique ID"),
+                "json-formatter"=>label("Расставить отступы в коде","Indent JSON code"),
+                "unix-timestamp"=>label("Получить дату из числа","Turn a number into a date"),
+                "password-generator"=>label("Придумать сложный пароль","Create a strong password"),
+                "base64"=>label("Записать текст в виде кода","Encode or decode text"),
+                "unit-converter"=>label("Например, из метров в мили","Convert metres to miles"),
+                "color-converter"=>label("Узнать код цвета","Find a colour code"),
+                "number-base-converter"=>label("Записать число нулями и единицами","Convert a number to binary"),
+                "notepad"=>label("Записать мысль","Jot down a thought"),
+                _=>"CRRL",
+            };
+            ui.text(desc,rect(x+12.,area.y+24.,w-24.,19.),11.5,400,ui.c.dim);
+            ui.text(label("Открыть сайт ↗", "Open site ↗"),rect(x+12.,area.y+44.,120.,20.),12.,400,ui.c.accent);
+            ui.spot(rect(x,area.y,w-154.,area.h),name,12.,Act::Url(t.url.clone())).tip=Some(t.url.clone());
             let id=t.id.clone();
             let on=st.cfg.relab.favorites_tools.contains(&id);
-            ui.toggle(rect(card.right()-64.,area.y,64.,area.h),11.,12.,on,name,Act::Set(Rc::new(move |c| {
+            ui.text(if on {label("В избранном","Favourite")}else{label("В избранное","Add favourite")},rect(card.right()-150.,area.y+44.,90.,20.),11.5,400,ui.c.dim);
+            ui.toggle(rect(card.right()-153.,area.y,153.,area.h),11.,12.,on,name,Act::Set(Rc::new(move |c| {
                 let v=&mut c.relab.favorites_tools;
                 if v.contains(&id) { v.retain(|s|s!=&id); } else {v.push(id.clone());}
             })));

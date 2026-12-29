@@ -37,7 +37,7 @@ pub fn configure(r: &Relab) {
     if guard.is_none() {
         let Ok(mut path) = std::env::current_exe().map(|p| p.with_file_name("Smooth-Input.exe")) else { return };
         if path.exists() && std::fs::read(&path).ok().as_deref() != Some(INPUT) {
-            path.set_file_name("Smooth-Input-1.2.2.exe");
+            path.set_file_name("Smooth-Input-1.3.0.exe");
         }
         // Если скачали один EXE, распаковываем только свой встроенный компонент.
         if !path.exists() {

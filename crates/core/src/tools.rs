@@ -13,6 +13,87 @@ pub fn alias(r: &Relab, q: &str) -> Option<(&'static str, String)> {
     search::shortcut(&format!("{target} {rest}"))
 }
 
+// Приводим школьную запись площади к одной форме.
+fn normal(q: &str) -> String {
+    let mut s = q.to_lowercase().replace(['→', '='], " ").split_whitespace().collect::<Vec<_>>().join(" ");
+    for (name, short) in [("километр", "км"), ("сантиметр", "см"), ("миллиметр", "мм"), ("метр", "м"), ("килограмм", "кг"), ("грамм", "г")] {
+        for end in ["ов", "ах", "ы", "а", ""] {
+            s = s.replace(&format!("{name}{end}"), short);
+        }
+    }
+    for (word, short) in [
+        ("милях", "мили"),
+        ("милю", "мили"),
+        ("миля", "мили"),
+        ("милей", "мили"),
+        ("футов", "ft"),
+        ("футах", "ft"),
+        ("дюймах", "inch"),
+        ("дюймов", "inch"),
+        ("часов", "ч"),
+        ("минуты", "мин"),
+        ("минутах", "мин"),
+        ("секундах", "сек"),
+    ] {
+        s = s.replace(word, short);
+    }
+    for prefix in ["квадратных ", "квадратные ", "квадратный ", "кв. ", "кв.", "кв "] {
+        for u in ["км", "см", "мм", "м"] {
+            s = s.replace(&format!("{prefix}{u}"), &format!("{u}²"));
+        }
+    }
+    for u in ["км", "см", "мм", "м", "km", "cm", "mm", "m"] {
+        for suffix in ["^2", "2"] {
+            s = s.replace(&format!("{u}{suffix}"), &format!("{u}²"));
+        }
+    }
+    s
+}
+pub fn alternatives(r: &Relab, q: &str, ru: bool) -> Vec<String> {
+    if !r.units || q.len() > 256 {
+        return vec![];
+    }
+    let s = normal(q);
+    let Some((num, src, tail)) = split_unit(&s) else { return vec![] };
+    if !matches!(tail, "" | "в" | "to" | "in") {
+        return vec![];
+    }
+    let Some((kind, scale, shift)) = unit(src) else { return vec![] };
+    let names = if ru {
+        ["м", "мили", "км", "см", "мм", "ft", "кг", "г", "lb", "c", "f", "ч", "мин", "сек", "м²", "см²", "км²", "га"]
+    } else {
+        ["m", "miles", "km", "cm", "mm", "ft", "kg", "g", "lb", "c", "f", "h", "min", "s", "m²", "cm²", "km²", "ha"]
+    };
+    names.iter().filter(|n| unit(n) != Some((kind, scale, shift))).filter_map(|n| convert(num, src, n)).collect()
+}
+pub fn hint(r: &Relab, q: &str, ru: bool) -> &'static str {
+    let s = normal(q);
+    let pick = |a, b| if ru { a } else { b };
+    if q.is_empty() {
+        return pick("Пример — 100 м в см", "Example — 100 m to cm");
+    }
+    if let Some((_, src, tail)) = split_unit(&s) {
+        if !r.units {
+            return pick("Включите «Длина, площадь и вес» ниже", "Enable unit conversion below");
+        }
+        if let Some(to) = tail.split_whitespace().last() {
+            if src.ends_with('²') && unit(to).is_some_and(|u| u.0 == 0) {
+                return pick("Для площади нужны см². Напишите «в кв см»", "Area needs square units. Try “to cm²”");
+            }
+        }
+        return pick("Укажите обе меры. Например, 5 кг в г", "Use matching units, e.g. 5 kg to g");
+    }
+    if s.starts_with('#') || s.starts_with("rgb") {
+        return pick("Включите цвет и введите #336699", "Enable colours and type #336699");
+    }
+    if matches!(s.as_str(), "заметка" | "memo") {
+        return pick("Сначала запишите заметку ниже", "Write your note below first");
+    }
+    pick("Попробуйте 2+3 или 10 км в м", "Try 2+3 or 10 km to m")
+}
+pub fn panel(r: &Relab, q: &str) -> Option<String> {
+    answer(r, q).or_else(|| calc::eval(q, true).map(calc::show))
+}
 fn split_unit(s: &str) -> Option<(&str, &str, &str)> {
     let n = s.find(|c: char| !c.is_ascii_digit() && !matches!(c, '.' | ',' | '+' | '-'))?;
     if n == 0 {
@@ -25,7 +106,7 @@ fn split_unit(s: &str) -> Option<(&str, &str, &str)> {
 }
 // Незаконченные команды не отправляем в веб-поиск.
 pub fn reserved(r: &Relab, q: &str) -> bool {
-    let s = q.trim().to_lowercase();
+    let s = normal(q);
     let first = s.split_whitespace().next().unwrap_or("");
     (r.memo_enabled && matches!(s.as_str(), "memo" | "заметка"))
         || (r.base_tool && matches!(first, "hex" | "bin" | "dec"))
@@ -39,7 +120,7 @@ pub fn answer(r: &Relab, q: &str) -> Option<String> {
         return None;
     }
     if r.units {
-        let lower = q.to_lowercase().replace(['→', '='], " ");
+        let lower = normal(q);
         if let Some((num, src, tail)) = split_unit(&lower) {
             let mut dest = tail.split_whitespace();
             let first = dest.next()?;
@@ -117,11 +198,16 @@ fn rgb(s: &str) -> Option<String> {
 // Группа, масштаб и смещение относительно базовой единицы.
 fn unit(s: &str) -> Option<(u8, f64, f64)> {
     Some(match s {
+        "м²" | "m²" => (4, 1., 0.),
+        "см²" | "cm²" => (4, 0.0001, 0.),
+        "мм²" | "mm²" => (4, 0.000001, 0.),
+        "км²" | "km²" => (4, 1000000., 0.),
+        "га" | "ha" => (4, 10000., 0.),
         "km" | "км" => (0, 1000., 0.),
         "m" | "м" => (0, 1., 0.),
         "cm" | "см" => (0, 0.01, 0.),
         "mm" | "мм" => (0, 0.001, 0.),
-        "mi" | "mile" | "miles" | "миль" => (0, 1609.344, 0.),
+        "mi" | "mile" | "miles" | "мили" | "миль" => (0, 1609.344, 0.),
         "ft" | "feet" => (0, 0.3048, 0.),
         "in" | "inch" => (0, 0.0254, 0.),
         "kg" | "кг" => (1, 1., 0.),
@@ -138,6 +224,23 @@ fn unit(s: &str) -> Option<(u8, f64, f64)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn miles() {
+        let r = Relab { units: true, ..Default::default() };
+        assert_eq!(answer(&r, "1 км в милях").as_deref(), Some("0.6213711922 мили"));
+        assert!(alternatives(&r, "1 км", true).contains(&"0.6213711922 мили".to_string()));
+    }
+    #[test]
+    fn area_and_length() {
+        let r = Relab { units: true, ..Default::default() };
+        for q in ["100 кв м в кв см", "100 м² в см²", "100 м2 в см2", "100 квадратных метров в квадратные сантиметры"] {
+            assert_eq!(answer(&r, q).as_deref(), Some("1000000 см²"), "{q}")
+        }
+        assert_eq!(answer(&r, "100 см в метры").as_deref(), Some("1 м"));
+        assert_eq!(answer(&r, "100 м в см").as_deref(), Some("10000 см"));
+        assert!(reserved(&r, "100 кв м в см") && answer(&r, "100 кв м в см").is_none());
+        assert_eq!(panel(&r, "2+3").as_deref(), Some("5"));
+    }
     #[test]
     fn flexible_input() {
         let r = Relab { units: true, palette_tool: true, base_tool: true, ..Default::default() };

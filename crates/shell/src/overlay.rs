@@ -413,6 +413,12 @@ impl Overlay {
         let rect_of = |p: &Panel| {
             let s = views::size(st, &sh, cx.ctx, &p.what);
             match &p.what {
+                What::Settings(_) => {
+                    let mut r=layout::middle(cx.ctx,s);
+                    r.x=(r.x+st.sheet_offset.0).clamp(0.,(cx.ctx.w-r.w).max(0.));
+                    r.y=(r.y+st.sheet_offset.1).clamp(0.,(cx.ctx.h-r.h).max(0.));
+                    r
+                }
                 w if in_the_middle(w) => layout::middle(cx.ctx, s),
                 What::StartFolder(_) => p.from.center(s.0, s.1),
                 What::Menu(_) => layout::at(st, cx.ctx, p.from.x, p.from.y, s),
