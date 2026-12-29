@@ -29,6 +29,8 @@ pub fn parse(raw: &str) -> Option<Vec<Tool>> {
     let mut tools = Vec::<Tool>::new();
     for row in list {
         let id = row["id"].as_str()?;
+        // Старые сетевые каталоги ещё содержат убранный блокнот.
+        if id=="notepad" {continue;}
         if id.is_empty() || id.len() > 56 || !id.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-') || tools.iter().any(|t| t.id == id) {
             return None;
         }
@@ -46,7 +48,7 @@ pub fn bundled() -> Vec<Tool> {
 }
 #[test]
 fn rejects_external_pages() {
-    assert_eq!(bundled().len(), 15);
+    assert_eq!(bundled().len(), 14);
     assert!(parse(&include_str!("catalog.json").replace("/reclip/", "https://example.org/")).is_none());
 }
 
@@ -54,6 +56,8 @@ fn rejects_external_pages() {
 pub fn window_tools(catalog:&[Tool])->Vec<Tool>{
     let known=bundled();
     let mut list:Vec<_>=catalog.iter().filter(|t|known.iter().any(|b|b.id==t.id)).cloned().collect();
+    list.insert(0,Tool{id:"reference".into(),ru:"Справочник кода".into(),en:"Code reference".into(),url:"https://tools.crrl.ru/reference/".into()});
+    list.insert(0,Tool{id:"share-image".into(),ru:"Передать картинку".into(),en:"Share an image".into(),url:"https://tools.crrl.ru/i/".into()});
     list.insert(0,Tool{id:"privatebin".into(),ru:"Заметка по ссылке".into(),en:"Share a note".into(),url:"https://tools.crrl.ru/n/".into()});
     list.insert(0,Tool{id:"shortener".into(),ru:"Сократить ссылку".into(),en:"Shorten a link".into(),url:"https://tools.crrl.ru/shortener/".into()});
     list

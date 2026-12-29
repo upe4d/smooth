@@ -90,6 +90,16 @@ static class Words {
         });
     }
     // Исправляем только непрерывную цепочку распознанных слов перед курсором.
+    // Отдельные зоны, расширения и имена файлов защищаем до словаря и эвристик.
+    static bool FileOrDomain(string token){
+        string s=token.TrimEnd('.',',','!', '?',':',';').ToLowerInvariant();
+        if(Regex.IsMatch(s,@"^\.[a-z0-9][a-z0-9_-]*$"))return true;
+        if(!Regex.IsMatch(s,@"^[a-z0-9_-]+(?:\.[a-z0-9_-]+)+$"))return false;
+        string ext=s.Substring(s.LastIndexOf('.')+1);
+        // Для неизвестных окончаний сохраняем только контекстную проверку слов с буквой Ю.
+        return ext.Length<=2 || s.IndexOf('.')!=s.LastIndexOf('.') ||
+            Regex.IsMatch(ext,@"^(?:com|net|org|biz|info|dev|app|online|site|shop|store|tech|cloud|pro|xyz|name|email|tools|live|club|art|php\d*|html?|css|scss|less|jsx?|tsx?|mjs|cjs|json|xml|yaml|yml|sql|txt|md|pdf|docx?|xlsx?|pptx?|csv|rtf|odt|jpe?g|png|gif|webp|svg|ico|bmp|tiff?|avif|heic|psd|mov|avi|mkv|webm|mp\d|wav|flac|ogg|zip|rar|tar|exe|msi|dll|bat|cmd|ps1|py|java|cpp|ini|cfg|conf|log|env|bak|obj|glb|gltf|stl|blend)$");
+    }
     public static string Suffix(string left,bool custom,out string replacement){
         replacement=null;
         string result="";
@@ -107,7 +117,20 @@ static class Words {
                 punctuation=w.Substring(w.Length-1);
                 w=w.Substring(0,w.Length-1);
             }
-            var next=Auto(w,custom);
+            // «сюда» выглядит как c.lf. Разрешаем только в подтверждённой русской фразе.
+            bool here=count>=2 && w.Equals("c.lf",StringComparison.OrdinalIgnoreCase)
+                && !(custom && (skip.Contains("c.lf")||skip.Contains("сюда")));
+            if(!here && FileOrDomain(w))break;
+            var next=here?Flip(w):Auto(w,custom);
+            // Точка на клавише Ю может выглядеть как домен. Нужен контекст соседнего слова.
+            if(next==null && i>0 && Regex.IsMatch(w,@"^[a-z]{3,}\.[a-z]{2,6}$",RegexOptions.IgnoreCase)
+                && m.Index==tokens[i-1].Index+tokens[i-1].Length+1 && left[m.Index-1]==' '
+                && !(custom && skip.Contains(w.ToLowerInvariant()))){
+                string candidate=Flip(w);
+                string before=Auto(tokens[i-1].Value,custom);
+                if(before!=null && Regex.IsMatch(before,"[а-яё]",RegexOptions.IgnoreCase)
+                    && common.Contains(candidate.ToLowerInvariant()) && !(custom && skip.Contains(candidate.ToLowerInvariant())))next=candidate;
+            }
             if(next==null && (count>0 || tokens.Count>1) && Regex.IsMatch(w,@"^[a-zа-я]{1,2}$",RegexOptions.IgnoreCase)){
                 var alt=Flip(w);
                 if(common.Contains(alt.ToLowerInvariant())&&!Valid(w.ToLowerInvariant()) && !(custom && skip.Contains(w.ToLowerInvariant())))next=alt;
@@ -130,6 +153,7 @@ static class Words {
     }
     public static string Auto(string word,bool custom){
         if(!Regex.IsMatch(word,@"^(?:[a-zA-Z\[\];',.\x60]+|[а-яА-ЯёЁ]+)$") || word.Length>40)return null;
+        if(FileOrDomain(word))return null;
         var lower=word.ToLowerInvariant();
         string value;
         if(custom && skip.Contains(lower))return null;

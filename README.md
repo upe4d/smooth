@@ -2,7 +2,26 @@
 
 [Другие программы Creative Relab](https://tools.crrl.ru/software/)
 
-[Скачать мод для Windows x64](https://github.com/upe4d/smooth/releases/tag/relab-0.6.0-mods.1.4.0) · [Инструкция](docs/CREATIVE_RELAB.md) · [English guide](docs/layout-flags-app-priority.md) · [Авторы идей и кода](docs/MOD_CREDITS.md)
+[Скачать мод для Windows x64](https://github.com/upe4d/smooth/releases/tag/relab-0.6.0-mods.1.5.0) · [Инструкция](docs/CREATIVE_RELAB.md) · [English guide](docs/layout-flags-app-priority.md) · [Авторы идей и кода](docs/MOD_CREDITS.md)
+
+## 1.5.0 · Умная раскладка и Мультитул / Smart layout and Multitool
+
+**Умная раскладка.** Исправили запуск помощника после обновления. Он оставляет без изменений `.kz`, `index.html` и `test.tar.gz`, а следующее слово снова проверяет. Автозамена работает в поддерживаемых полях Windows при включённом модуле RU/EN.
+
+**Моды → Мультитул.** Выберите инструменты для окна отдельно от избранного в Пуске.
+
+- **Валюты.** Выберите любую пару из списка Банка России. Под ответом виден курс, над формой — дата. Для расчёта по курсу своего банка нажмите «Свой курс».
+- **Передать картинку.** Вставьте изображение через Ctrl+V или перетащите файл. Проверьте превью и нажмите «Создать ссылку». Она действует пять минут.
+- **Заметка по ссылке.** Можно задать пароль и срок хранения. Передавайте пароль отдельно. Если сокращатель недоступен, используйте полную ссылку.
+- **Справочник кода.** Откройте отдельное окно и выберите русский, английский или оба языка. Убрали отдельный «Блокнот» и обновили прокрутку меню.
+
+![Курс валют и дата обновления](docs/desk-rates-150.jpg)
+
+**English.** The RU/EN helper now starts correctly after upgrades and skips domain suffixes and filenames such as `.kz` and `index.html`. In **Mods → Multitool**, pick tools independently of Start favourites. Convert between currencies using dated Bank of Russia rates or a custom rate. Paste an image and create a five-minute link. Share notes with an optional password and expiry. Send the password separately. The code reference opens in its own window with Russian, English and bilingual views.
+
+![Note editor with password and expiry](docs/desk-notes-150.jpg)
+
+[Предложить мод или обсудить обновление / Discuss the release](https://github.com/upe4d/smooth/discussions)
 
 ## 1.4.0 · Отдельное окно Мультитула / Multitool window
 
@@ -15,11 +34,11 @@
 **English.** Enable the window under **Mods → Multitool**, pick your tools, then right-click the bar and choose **Multitool**. Use RU or EN to switch languages. Start favourites are independent. The window requires Microsoft Edge WebView2 Runtime.
 
 ![Reclip video and audio](docs/desk-reclip.jpg)
-![Share a note with an expiry time](docs/desk-note.jpg)
 
-Reclip, короткие ссылки и заметки по ссылке требуют интернета. Reclip получает адрес видео при нажатии «Скачать». Ссылку на заметку передавайте только тем, кому разрешаете её читать. Курс валют вводится вручную.
 
-Reclip, short links and shared notes require an internet connection. Clicking Download sends the video URL to Reclip. Anyone with a note link can read it. Currency rates are entered manually.
+Reclip, короткие ссылки и заметки по ссылке требуют интернета. Reclip получает адрес видео при нажатии «Скачать». Ссылку на заметку передавайте только тем, кому разрешаете её читать. С версии 1.5.0 курс загружается автоматически.
+
+Reclip, short links and shared notes require an internet connection. Clicking Download sends the video URL to Reclip. Without a password, anyone with the link can read the note. Version 1.5.0 fetches rates automatically.
 
 ## 1.3.0 · Мультитул / Multitool
 

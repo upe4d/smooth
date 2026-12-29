@@ -30,7 +30,7 @@ fn main() {
         .arg(format!("/r:{}",out.join("Microsoft.Web.WebView2.Core.dll").display()))
         .arg(format!("/r:{}",out.join("Microsoft.Web.WebView2.WinForms.dll").display()))
         .arg(format!("/out:{}",out.join("CRRL-Multitool.exe").display()))
-        .args([r"/resource:multitool\tools.html,tools",r"/resource:multitool\qrcode.js,qr","/r:System.Net.Http.dll","/r:System.Web.Extensions.dll"]).arg(r"/resource:multitool\note.js,note").arg(r"multitool\Reclip.cs").arg(r"multitool\Desk.cs").output().unwrap();
+        .args([r"/resource:multitool\tools.html,tools",r"/resource:multitool\qrcode.js,qr","/r:System.Net.Http.dll","/r:System.Web.Extensions.dll"]).arg(r"/resource:multitool\share.js,share").arg(r"/resource:multitool\compact.js,compact").arg(r"/resource:multitool\note.js,note").arg(r"multitool\Reclip.cs").arg(r"multitool\Desk.cs").output().unwrap();
     assert!(output.status.success(),"{}",String::from_utf8_lossy(&output.stdout));
     let mut r = winresource::WindowsResource::new();
     r.set_icon("res/app.ico")

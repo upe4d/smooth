@@ -9,14 +9,26 @@ body{background:#171612;font-size:14px}main{max-width:820px;padding:clamp(16px,3
 input,select,textarea,button{padding:8px 11px;background:#302f2a;border-color:#44433d;border-radius:12px}
 article:not([hidden]){display:flex;align-items:center;gap:14px;flex-wrap:wrap;background:#262520;padding:14px 16px;border:0;margin-top:16px}
 output{flex:1 1 130px;min-width:0;font-size:20px;margin:0}output.long{flex-basis:100%;max-height:38vh;overflow:auto}#copy,button.primary{background:#ffcf16;color:#171612;font-weight:600}footer{margin-top:16px;gap:8px}footer button:last-child{background:transparent;border-color:transparent;color:#cabf9f;font-size:13px}label:has(textarea){grid-column:1/-1}button:disabled{opacity:.6}button:hover{border-color:#ffcf16}
+/* В узком окне разрешаем перенос полей и длинных результатов. */
+main{max-width:100%;margin:0}section{grid-template-columns:repeat(auto-fit,minmax(min(158px,100%),1fr))}
+select,input,textarea,button{min-width:0;min-height:40px}
+select{padding-right:4px;text-overflow:ellipsis}
+article:has(output:empty){display:none}
+output.long{font-size:14px;max-height:34vh;white-space:pre-wrap;overflow-wrap:anywhere}
+#extra{overflow-wrap:anywhere}#extra a{color:#ffcf16}
+footer button:last-child:not(.primary){margin-left:auto}footer button.primary{background:#ffcf16;color:#171612}footer:empty,#extra:empty{display:none}
+textarea{height:clamp(150px,34vh,330px);min-height:120px}
+input::file-selector-button{border:none;background:#46443c;color:white;border-radius:7px;padding:5px 9px;margin-right:10px}
+@media(min-width:660px){main.qr{display:grid;grid-template-columns:minmax(0,1fr) 220px;gap:0 22px}main.qr #extra{grid-area:3/2;align-self:center;justify-self:center;margin:0}main.qr :is(h1,p,footer){grid-column:1/-1}}
+@media(max-width:540px){footer button:last-child{margin-left:0}article:not([hidden]){gap:9px}h1{font-size:20px}}
 </style>
 <main><div id="badge">CREATIVE RELAB</div><h1></h1><p></p><section></section><article><small></small><output aria-live="polite"></output><button id="copy"></button></article><div id="extra"></div><footer></footer></main>
 <script>/*QR_LIB*/</script>
 <script>
 const id='__ID__',ru=__RU__,L=(a,b)=>ru?a:b,$=s=>document.querySelector(s),out=$('output'),copy=$('#copy'),fields=$('section'),extra=$('#extra');
 document.documentElement.lang=ru?'ru':'en';
-const names={shortener:['Сократить ссылку','Shorten a link'],reclip:['Скачать видео','Download video'],
-'unit-converter':['Длина, площадь и вес','Unit converter'],'percentage-calculator':['Проценты и скидки','Percentages and discounts'],'currency-converter':['Обмен валют','Currency exchange'],'text-counter':['Слова и знаки','Text counter'],'color-converter':['Цвет','Colour'],'number-base-converter':['Системы счисления','Number bases'],'notepad':['Блокнот','Notepad'],'qr-generator':['Создать QR-код','QR code'],'uuid-generator':['Уникальный код UUID','Unique ID'],'password-generator':['Генератор паролей','Password generator'],'base64':['Текст и Base64','Text and Base64'],'json-formatter':['Форматирование JSON','JSON formatter'],'unix-timestamp':['Дата и время','Date and time'],'image-converter':['Формат изображения','Image format']
+const names={'reference':['Справочник кода','Code reference'],'share-image':['Передать картинку','Share an image'],shortener:['Сократить ссылку','Shorten a link'],reclip:['Скачать видео','Download video'],
+'unit-converter':['Длина, площадь и вес','Unit converter'],'percentage-calculator':['Проценты и скидки','Percentages and discounts'],'currency-converter':['Обмен валют','Currency exchange'],'text-counter':['Слова и знаки','Text counter'],'color-converter':['Цвет','Colour'],'number-base-converter':['Системы счисления','Number bases'],'qr-generator':['Создать QR-код','QR code'],'uuid-generator':['Уникальный код UUID','Unique ID'],'password-generator':['Генератор паролей','Password generator'],'base64':['Текст и Base64','Text and Base64'],'json-formatter':['Форматирование JSON','JSON formatter'],'unix-timestamp':['Дата и время','Date and time'],'image-converter':['Формат изображения','Image format']
 };
 $('h1').textContent=L(...names[id]);$('small').textContent=L('Ответ','Result');copy.textContent=L('Копировать','Copy');
 function info(a,b){$('p').textContent=L(a,b)}
@@ -30,7 +42,13 @@ copy.onclick=async()=>{let r=document.createRange();r.selectNodeContents(out);ge
 let calc=()=>{};
 function update(){try{calc()}catch{show(L('Проверьте введённые данные','Check your input'),false)}}
 fields.oninput=update;
-if(id==='reclip'){
+const popupPage=id==='reference';
+if(popupPage){
+ info('Примеры команд и кода. Выберите язык в самом справочнике.','Browse commands and examples. Choose a language inside the reference.');
+ $('article').hidden=true;
+ fields.innerHTML='<svg aria-hidden="true" viewBox="0 0 540 164" style="width:100%;max-width:600px;background:#24231f;border-radius:16px"><rect x="103" y="21" width="334" height="122" rx="12" fill="#171612" stroke="#514d41"/><path stroke="#514d41" d="M103 48H437"/><circle fill="#ffce16" cx="121" cy="35" r="4"/><circle fill="#948d78" cx="136" cy="35" r="4"/>'+('<g stroke-width="7" stroke-linecap="round"><path stroke="#ffce16" d="M133 71H184M152 95H212M152 119H177"/><path stroke="#a4bdac" d="M200 71H272M227 95H297M193 119H248"/><path stroke="#ffce16" fill="none" d="M351 80L336 95L351 110M390 80L405 95L390 110M376 74L365 116"/></g>')+'</svg>';
+ button(L('Открыть в новом окне','Open in new window'),()=>chrome.webview.postMessage('popup')).className='primary';
+}else if(id==='reclip'){
 info('Вставьте ссылку на видео. Reclip получит её после нажатия кнопки.','Paste a video link. Only clicking Download sends it to Reclip.');
 let url=input(L('Ссылка на видео','Video URL'),'', 'url'),format=select(L('Что сохранить','Save as'),ru?['Видео со звуком','Только звук']:['Video with audio','Audio only']);
 url.placeholder='https://…';url.parentNode.style.gridColumn='1/-1';
@@ -55,7 +73,46 @@ calc=()=>{let v=num(n),r=rates[k.value],res=k.value!=='4'?v*r[a.value]/r[b.value
 info('Например, сколько стоит вещь за 2 000 со скидкой 15%.','For example, find the price after a 15% discount.');
 let n=input(L('Число или цена','Value or price'),'2000'),p=input(L('Процент','Percent'),'15'),op=select(L('Действие','Action'),ru?['Вычесть скидку','Прибавить','Узнать долю']:['Discount','Add','Percentage of']);calc=()=>show(fmt([num(n)*(1-num(p)/100),num(n)*(1+num(p)/100),num(n)*num(p)/100][op.value]))
 }else if(id==='currency-converter'){
-info('Введите курс своего банка. Автоматической загрузки курса нет.','Use your bank’s rate. No live rates are fetched.');let n=input(L('Сумма','Amount'),'100'),r=input(L('Цена одной единицы','Rate per unit')),op=select(L('Действие','Action'),ru?['Умножить','Разделить']:['Multiply','Divide']);calc=()=>{if(!r.value)return show(L('Введите курс','Enter the rate'),false);if(num(r)<=0)throw Error();show(fmt(op.value==='0'?num(n)*num(r):num(n)/num(r)))}
+const amount=input(L('Сумма','Amount'),'100'),from=select(L('Из валюты','From'),[]),to=select(L('В валюту','To'),[]);
+const manual=input(' ','');manual.parentNode.hidden=true;manual.parentNode.style.gridColumn='1/-1';manual.style.maxWidth='220px';manual.style.display='block';
+const rate=document.createElement('span');extra.append(rate);
+const namesIntl=new Intl.DisplayNames([ru?'ru':'en'],{type:'currency',fallback:'code'});
+let table=null,busy=false,failed=false,custom=false;
+function populate(codes){
+ for(const [el,fallback] of [[from,'USD'],[to,'RUB']]){
+  const old=el.value||fallback;el.replaceChildren();
+  for(const code of codes)el.add(new Option(code+' · '+namesIntl.of(code),code));
+  el.value=old;
+ }
+}
+const common=['USD','RUB','EUR','CNY','GBP','JPY'];
+populate(common);
+const swap=button(L('Поменять местами','Swap currencies'),()=>{[from.value,to.value]=[to.value,from.value];resetRate()});
+const refresh=button(L('Обновить курс','Refresh rates'),loadRates);
+const mode=button('',()=>{custom=!custom;resetRate()});
+function resetRate(){manual.value='';update()}
+from.onchange=to.onchange=resetRate;
+function loadRates(){if(busy)return;busy=true;refresh.disabled=true;update();chrome.webview.postMessage('rates')}
+chrome.webview.addEventListener('message',e=>{
+ busy=false;refresh.disabled=false;failed=!e.data;
+ if(e.data){table=e.data;populate([...new Set([...common,...Object.keys(table.rates).sort()])].filter(c=>table.rates[c]))}
+ update();
+});
+calc=()=>{
+ const a=from.value,b=to.value;
+ manual.parentNode.hidden=!custom;manual.parentNode.firstChild.textContent=L('Сколько '+b+' за 1 '+a,'How many '+b+' for 1 '+a);
+ mode.textContent=custom?L('Курс ЦБ','Official rates'):L('Свой курс','Custom rate');refresh.hidden=custom;
+ rate.textContent='';
+ $('p').textContent=custom?L('Используется ваш курс','Using your rate'):(busy?L('Обновляем… ','Updating… '):failed?L('Нет связи. ','Offline. '):'')+(table?L('Банк России · ','Bank of Russia · ')+new Date(table.date+'T12:00:00').toLocaleDateString(ru?'ru-RU':'en-GB')+L(' · Курс банка может отличаться',' · Your bank may offer a different rate'):'');
+ if(!table&&!custom)return show(busy?L('Загружаем курсы…','Loading rates…'):L('Обновите курс или введите свой','Refresh or enter your own rate'),false);
+ if(custom&&!manual.value.trim())return show(L('Введите свой курс','Enter your rate'),false);
+ const k=a===b?1:custom?num(manual):table.rates[a]/table.rates[b];
+ if(!(k>0&&Number.isFinite(k)))throw Error();
+ rate.textContent='1 '+a+' = '+fmt(+k.toPrecision(8))+' '+b;
+ const v=num(amount)*k;if(!Number.isFinite(v))throw Error();
+ show(v.toLocaleString(ru?'ru-RU':'en-US',{minimumFractionDigits:2,maximumFractionDigits:Math.abs(v)<0.01?8:2})+' '+b);
+};
+loadRates();setInterval(()=>{if(!document.hidden&&!custom)loadRates()},3600000);
 }else if(id==='number-base-converter'){
 info('Например, число 255 в шестнадцатеричной записи — FF.','For example, 255 is FF in hexadecimal.');let n=input(L('Число','Number'),'255'),a=select(L('Из','From'),['10','2','16','8']),b=select(L('В','To'),['10','2','16','8']);b.value='2';calc=()=>{if(!/^[a-f0-9]{1,256}$/i.test(n.value))throw Error();show(BigInt(['','0b','0x','0o'][a.value]+n.value).toString([10,2,16,8][b.value]).toUpperCase())}
 }else if(id==='color-converter'){
@@ -70,12 +127,11 @@ info('Выберите изображение на компьютере.','Choos
 calc=()=>{extra.replaceChildren();if(!file.files[0])return;let img=new Image();img.onload=()=>{URL.revokeObjectURL(img.src);if(img.width*img.height>32000000){extra.textContent=L('Слишком большое изображение','Image too large');return}let c=document.createElement('canvas');c.width=img.width;c.height=img.height;let g=c.getContext('2d');g.fillStyle='white';if(type.value==='1')g.fillRect(0,0,c.width,c.height);g.drawImage(img,0,0);let a=document.createElement('a'),ext=type.selectedOptions[0].text.toLowerCase();a.href=c.toDataURL('image/'+ext,.94);a.download='image.'+ext;a.textContent=L('Сохранить','Save')+' '+ext;extra.replaceChildren(a)};img.src=URL.createObjectURL(file.files[0])}
 }else{
 let t=input(L('Текст','Text'),id==='qr-generator'?'https://tools.crrl.ru/':'','area');
-if(id==='notepad'){info('Запись останется до закрытия окна.','This note lasts until the window closes.');$('article').hidden=true;button(L('Сохранить в файл','Save to file'),()=>{let a=document.createElement('a');a.href='data:text/plain;charset=utf-8,'+encodeURIComponent(t.value);a.download='note.txt';a.click()})}
 if(id==='text-counter'){info('Вставьте текст для подсчёта.','Paste text to count it.');calc=()=>show(L('Слов — ','Words — ')+(t.value.trim()?t.value.trim().split(/\s+/).length:0)+L(', знаков — ',', characters — ')+Array.from(t.value).length)}
 if(id==='json-formatter'){info('Вставьте JSON для проверки и отступов.','Paste JSON to check and indent it.');calc=()=>show(t.value?JSON.stringify(JSON.parse(t.value),null,2):'')}
 if(id==='base64'){info('Base64 меняет запись текста и не скрывает его.','Base64 encodes text without protecting it.');let mode=select(L('Действие','Action'),ru?['Записать в Base64','Вернуть текст']:['Encode','Decode']);calc=()=>show(mode.value==='0'?btoa(Array.from(new TextEncoder().encode(t.value),x=>String.fromCharCode(x)).join('')):new TextDecoder().decode(Uint8Array.from(atob(t.value),c=>c.charCodeAt(0))))}
-if(id==='qr-generator'){info('Введите ссылку или текст.','Enter a link or text.');$('article').hidden=true;calc=()=>{extra.replaceChildren();try{qrcode.stringToBytes=qrcode.stringToBytesFuncs['UTF-8'];let q=qrcode(0,'M');q.addData(t.value);q.make();let img=new Image();img.src=q.createDataURL(5);extra.append(img)}catch{extra.textContent=L('Сократите текст','Shorten the text')}}}
+if(id==='qr-generator'){$('main').className='qr';info('Введите ссылку или текст.','Enter a link or text.');$('article').hidden=true;calc=()=>{extra.replaceChildren();try{qrcode.stringToBytes=qrcode.stringToBytesFuncs['UTF-8'];let q=qrcode(0,'M');q.addData(t.value);q.make();let img=new Image();img.src=q.createDataURL(5);extra.append(img)}catch{extra.textContent=L('Сократите текст','Shorten the text')}}}
 }
 update()
-button(L('Подробнее ↗','More (RU) ↗'),()=>chrome.webview.postMessage('details'));
+if(!popupPage)button(L('Подробнее ↗','More (RU) ↗'),()=>chrome.webview.postMessage('details'));
 </script>

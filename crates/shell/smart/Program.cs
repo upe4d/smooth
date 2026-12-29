@@ -40,6 +40,12 @@ static class Program{
             string converted;
             return Field.QtLine("test\u2029ghbdtn")=="ghbdtn" &&
             Words.Suffix(Field.QtLine("test\nруддщ цщкдв\u00a0"),false,out converted)!=null && converted=="hello world\u00a0" &&
+            Words.Suffix("rcnfnb rfr gkfuby gjlrk.xty? ctqxfc ",false,out converted)!=null && converted=="кстати как плагин подключен? сейчас " &&
+            Words.Flip(".kz")=="юля" && Words.Auto(".kz",false)==null &&
+            Words.Suffix("домен .KZ ",false,out converted)==null && Words.Suffix("ghbdtn test.kz",false,out converted)==null &&
+            Words.Suffix("файл .php",false,out converted)==null && Words.Suffix("index.html",false,out converted)==null &&
+            Words.Suffix(".kz ghbdtn",false,out converted)=="ghbdtn" && converted=="привет" &&
+            Words.Suffix("example.com",false,out converted)==null && Words.Suffix("gjlrk.xty",false,out converted)==null &&
             Words.Suffix("hello world",false,out converted)==null && Words.Suffix("ссылка https://example.com",false,out converted)==null &&
             Words.Suffix("c.lf yjde. ghjuhfvve?",false,out converted)!=null && converted=="сюда новую программу?" &&
             Words.Suffix("руддщ цщкдв",false,out converted)!=null && converted=="hello world" &&

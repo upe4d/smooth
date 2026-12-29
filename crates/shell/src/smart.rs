@@ -37,7 +37,11 @@ pub fn configure(r: &Relab) {
     if guard.is_none() {
         let Ok(mut path) = std::env::current_exe().map(|p| p.with_file_name("Smooth-Input.exe")) else { return };
         if path.exists() && std::fs::read(&path).ok().as_deref() != Some(INPUT) {
-            path.set_file_name("Smooth-Input-1.3.0.exe");
+            // Выбираем отдельный файл для каждой сборки. Перед запуском сверяем все байты.
+            use std::hash::{DefaultHasher, Hasher};
+            let mut version = DefaultHasher::new();
+            version.write(INPUT);
+            path.set_file_name(format!("Smooth-Input-{:016x}.exe", version.finish()));
         }
         // Если скачали один EXE, распаковываем только свой встроенный компонент.
         if !path.exists() {
@@ -64,7 +68,9 @@ pub fn internal(t: &mut smooth_core::edit::TextBox, r: &Relab) {
     }
     let tail = t.text.trim_end();
     let word = tail.split_whitespace().next_back().unwrap_or("");
-    if word.chars().count() < 3 {
+    if word.chars().count() < 3 || word.rsplit_once('.').is_some_and(|(_, ext)| {
+        !ext.is_empty() && ext.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-' || c == b'_')
+    }) {
         return;
     }
     let Some(new) = smooth_core::search::other_layout(word) else { return };

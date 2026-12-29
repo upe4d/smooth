@@ -286,7 +286,7 @@ fn rows(l: &mut List, p: Page) {
                 if r.desk_enabled && !r.desk_initialized{
                     r.desk_initialized=true;
                     r.desk_tools=if r.favorites_tools.is_empty(){vec!["unit-converter".into(),"percentage-calculator".into(),"currency-converter".into()]}else{r.favorites_tools.clone()};
-                    r.desk_tools.push("shortener".into());r.desk_tools.push("privatebin".into());
+                    r.desk_tools.push("shortener".into());r.desk_tools.push("privatebin".into());r.desk_tools.extend(["reference".into(),"share-image".into()]);
                 }
             });
             if r.desk_enabled{
@@ -640,7 +640,7 @@ fn catalog_cards(l: &mut List) {
                 "unit-converter"=>label("Например, из метров в мили","Convert metres to miles"),
                 "color-converter"=>label("Узнать код цвета","Find a colour code"),
                 "number-base-converter"=>label("Записать число нулями и единицами","Convert a number to binary"),
-                "notepad"=>label("Записать мысль","Jot down a thought"),
+
                 _=>"CRRL",
             };
             ui.text(desc,rect(x+12.,area.y+24.,w-24.,19.),11.5,400,ui.c.dim);
