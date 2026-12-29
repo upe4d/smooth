@@ -2,11 +2,13 @@
 
 [Другие программы Creative Relab](https://tools.crrl.ru/software/)
 
-[Скачать мод для Windows x64](https://github.com/upe4d/smooth/releases/tag/relab-0.6.0-mods.1.2.1) · [Инструкция](docs/CREATIVE_RELAB.md) · [English guide](docs/layout-flags-app-priority.md) · [Авторы идей и кода](docs/MOD_CREDITS.md)
+[Скачать мод для Windows x64](https://github.com/upe4d/smooth/releases/tag/relab-0.6.0-mods.1.2.2) · [Инструкция](docs/CREATIVE_RELAB.md) · [English guide](docs/layout-flags-app-priority.md) · [Авторы идей и кода](docs/MOD_CREDITS.md)
 
 Это независимая сборка [Smooth 0.6.0](https://github.com/fursonek/smooth/releases/tag/v0.6.0). Нажмите правой кнопкой на панель и выберите **Моды**. Внутри пять разделов. В «Функциях» можно по отдельности переключить 14 доработок. В «Панели» настраиваются раскладка, приветствие, буфер и приоритет программ. В «Расположении» выбирается место каждого блока. В «Цветах» можно оформить всю панель или отдельные элементы.
 
-## Mods 1.2.1 · Умная раскладка / Smart layout
+## Mods 1.2.2 · Умная раскладка / Smart layout
+
+В Telegram Desktop проверены оба направления в поиске и пустом черновике «Избранного». Набор `ghbdtn vbh` даёт «привет мир», а `руддщ цщкдв` даёт «hello world». Для замены оставьте курсор в поле и сделайте короткую паузу.
 
 **Моды → Умная раскладка** исправляет текст в поддерживаемых полях Windows. Например, `ghbdtn` превращается в «привет», а `руддщ` в «hello». Включите модуль вручную после установки. Выберите нужные команды и исключения.
 

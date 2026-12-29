@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 /// Маркируем сборку отдельно от базовой версии Smooth.
-pub const EDITION: &str = "Creative Relab · Mods 1.2.1";
+pub const EDITION: &str = "Creative Relab · Mods 1.2.2";
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]

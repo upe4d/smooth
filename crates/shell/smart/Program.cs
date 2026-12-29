@@ -38,7 +38,9 @@ static class Program{
     [MTAThread]static int Main(string[] args){
         if(args.Length==1 && args[0]=="--test"){
             string converted;
-            return Words.Suffix("hello world",false,out converted)==null && Words.Suffix("ссылка https://example.com",false,out converted)==null &&
+            return Field.QtLine("test\u2029ghbdtn")=="ghbdtn" &&
+            Words.Suffix(Field.QtLine("test\nруддщ цщкдв\u00a0"),false,out converted)!=null && converted=="hello world\u00a0" &&
+            Words.Suffix("hello world",false,out converted)==null && Words.Suffix("ссылка https://example.com",false,out converted)==null &&
             Words.Suffix("c.lf yjde. ghjuhfvve?",false,out converted)!=null && converted=="сюда новую программу?" &&
             Words.Suffix("руддщ цщкдв",false,out converted)!=null && converted=="hello world" &&
             Words.Suffix("ghbdtn vbh",false,out converted)=="ghbdtn vbh" && converted=="привет мир" && Words.Flip("руддщ")=="hello" && Words.Auto("ghbdtn",false)=="привет" && Words.Auto("руддщ",false)=="hello"

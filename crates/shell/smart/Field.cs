@@ -29,6 +29,25 @@ sealed class Field {
     public string word,tail;
     string automatic;
     bool chromium;
+    bool telegram;
+    // У Qt оболочка поля и внутренний редактор имеют разные идентификаторы UIA.
+    static bool Inner(AutomationElement e){
+        return e!=null && e.Current.FrameworkId=="Qt" && e.Current.ControlType==ControlType.Edit &&
+            e.Current.ClassName.EndsWith("Ui::InputField::Inner",StringComparison.Ordinal);
+    }
+    bool Focused(){
+        var e=AutomationElement.FocusedElement;
+        if(e==null || e.Current.ProcessId!=element.Current.ProcessId)return false;
+        if(Automation.Compare(element,e))return true;
+        if(!telegram || !Inner(element) || !e.Current.ClassName.EndsWith("Ui::InputField",StringComparison.Ordinal))return false;
+        var parent=TreeWalker.RawViewWalker.GetParent(element);
+        return parent!=null && Automation.Compare(parent,e);
+    }
+    internal static string QtLine(string left){
+        // Qt может завершать строку неразрывным пробелом или разделителем абзаца.
+        int line=left.LastIndexOfAny(new[]{'\n','\r','\u2029','\u2028'});
+        return left.Substring(line+1);
+    }
     public bool selected;
     public static bool test;
     public static string scope;
@@ -43,12 +62,22 @@ sealed class Field {
         lang=(int)(GetKeyboardLayout(thread).ToInt64()&1023);
         if(pid<=0 || (test && pid.ToString()!=scope)){return;}
         using(var proc=Process.GetProcessById(pid)){
+            telegram=proc.ProcessName.Equals("Telegram",StringComparison.OrdinalIgnoreCase);
             if(Words.Blocked(proc.ProcessName.ToLowerInvariant(),Program.flags[8]=='1',Program.flags[9]=='1')){return;}
         }
         if(Native.Standard()){
             try{native=new Native();return;}catch(NotSupportedException){}
         }
         element=AutomationElement.FocusedElement;
+        if(telegram && element!=null){
+            if(element.Current.ProcessId!=pid || element.Current.IsPassword)return;
+            if(element.Current.ClassName.EndsWith("Ui::InputField",StringComparison.Ordinal)){
+                var child=TreeWalker.RawViewWalker.GetFirstChild(element);
+                while(child!=null && !Inner(child))child=TreeWalker.RawViewWalker.GetNextSibling(child);
+                element=child;
+            }
+            if(!Inner(element))return;
+        }
         if(element==null || !Safe()){return;}
         var control=element.Current.ControlType;
         chromium=element.Current.FrameworkId=="Chrome";
@@ -61,7 +90,7 @@ sealed class Field {
     }
     bool Safe(){
         if(native!=null)return window==GetForegroundWindow() && native.Safe();
-        return window==GetForegroundWindow() && element.Current.HasKeyboardFocus && element.Current.IsEnabled &&
+        return window==GetForegroundWindow() && (telegram?Focused():element.Current.HasKeyboardFocus) && element.Current.IsEnabled &&
             object.Equals(element.GetCurrentPropertyValue(AutomationElement.IsPasswordProperty,true),false);
     }
     bool Get(int action,string flags){
@@ -102,6 +131,7 @@ sealed class Field {
             string left=part.GetText(193);
             var right=range.Clone();
             right.MoveEndpointByUnit(TextPatternRangeEndpoint.End,TextUnit.Character,1);
+            if(telegram)left=QtLine(left);
             if(action==0 && Regex.IsMatch(right.GetText(2),@"\S")){return false;}
             // Chromium может вернуть текст за пределами contenteditable. Ограничиваем поиск текущим полем.
             if(chromium){
@@ -171,8 +201,8 @@ sealed class Field {
             input[i*2]=new Key{kind=1,code=send[i],flags=4};
             input[i*2+1]=new Key{kind=1,code=send[i],flags=6};
         }
-        if(!Safe() || !Automation.Compare(AutomationElement.FocusedElement,element))return false;
-        range.Select();
+        if(!Safe() || !Focused() || send.IndexOfAny(new[]{'\r','\n','\t','\u2028','\u2029'})>=0)return false;
+        if(!selected)range.Select();
         // В Chrome и Electron событие выделения асинхронно.
         bool verified=false;
         for(int retry=0;retry<7;retry++){
@@ -181,7 +211,7 @@ sealed class Field {
             if(check.Length==1 && check[0].GetText(516)==word+tail){verified=true;break;}
             System.Threading.Thread.Sleep(12);
         }
-        if(!verified || !Safe() || Program.Input()!=stamp)return false;
+        if(!verified || !Safe() || !Focused() || Program.Input()!=stamp)return false;
         if(SendInput((uint)input.Length,input,40)!=input.Length){return false;}
         }
         Forget();
