@@ -28,6 +28,7 @@ fn page(p: Page) -> (char, &'static str) {
         Page::Mod => (g::ADD, tr("Features")),
         Page::ModBar => (g::APPS, tr("Bar")),
         Page::Smart => (g::KEYBOARD, colors::label("Умная раскладка", "Smart layout")),
+        Page::Tools => (g::CALC, colors::label("Инструменты", "Tools")),
         Page::ModColors => (g::BRUSH, tr("Colours")),
         Page::ModPosition => (g::PIN, tr("Placement")),
         Page::Home => (g::HOME, tr("Home panel")),
@@ -270,6 +271,22 @@ fn rows(l: &mut List, p: Page) {
         }
         Page::Mod => relab::page(l),
         Page::Smart => relab::smart(l),
+        Page::Tools => {
+            use colors::label;
+            let r = &cfg.relab;
+            l.section(label("Поиск в Пуске · Enter копирует результат", "Start search · Enter copies the result"));
+            l.toggle(label("Единицы измерения", "Unit conversion"), "10 км в м · 72 F in C · 5 kg to lb", r.units, |c| c.relab.units ^= true);
+            l.toggle(label("Цвет HEX / RGB", "HEX / RGB colour"), "#336699 · rgb 51 102 153", r.palette_tool, |c| c.relab.palette_tool ^= true);
+            l.toggle(label("Системы счисления", "Number bases"), "hex 255 · bin 42 · dec FF", r.base_tool, |c| c.relab.base_tool ^= true);
+            l.toggle(label("Сокращения поиска", "Search aliases"), "gh · yt · wiki · maps · so · crates", r.aliases_enabled, |c| c.relab.aliases_enabled ^= true);
+            if r.aliases_enabled {
+                l.field(label("Свои команды", "Custom commands"), label("Через точку с запятой", "Separate with semicolons"), Field::Aliases, "г=gh; в=wiki");
+            }
+            l.toggle(label("Быстрая заметка", "Quick note"), label("В Пуске введите «заметка»", "Type “memo” in Start"), r.memo_enabled, |c| c.relab.memo_enabled ^= true);
+            if r.memo_enabled {
+                l.field(label("Текст заметки", "Note text"), label("Хранится открыто в relab.toml", "Saved as plain text in relab.toml"), Field::Memo, "");
+            }
+        }
         Page::ModColors => colors::page(l),
         Page::ModPosition => relab::placement(l),
         Page::ModBar => {

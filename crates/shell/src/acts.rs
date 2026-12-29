@@ -720,7 +720,7 @@ impl App {
                     self.say(tr("There is no such file"), &from);
                 }
             }
-            Field::Name | Field::Font | Field::Github => self.set_field(None),
+            Field::Memo | Field::Aliases | Field::Name | Field::Font | Field::Github => self.set_field(None),
         }
     }
     /// Fields that hold a setting take effect when they are left.
@@ -737,6 +737,8 @@ impl App {
                     });
                 }
             }
+            Field::Memo => self.set(|c| c.relab.memo = t),
+            Field::Aliases => self.set(|c| c.relab.aliases = t),
             Field::Name => self.set(|c| c.general.name = t),
             Field::Font => self.set(|c| c.look.font = t),
             Field::Github => {

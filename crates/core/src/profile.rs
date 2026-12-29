@@ -221,6 +221,17 @@ mod tests {
     }
 
     #[test]
+    fn tools_survive_restart() {
+        let d = Sample::new("tools");
+        let mut c = Config::default();
+        c.relab.aliases = "г=gh".into();
+        c.relab.memo = "план".into();
+        c.relab.units = true;
+        save(&d.0,&c).unwrap();
+        assert_eq!(load(&d.0).unwrap().relab,c.relab);
+        assert!(!std::fs::read_to_string(d.0.join("config.toml")).unwrap().contains("план"));
+    }
+    #[test]
     fn original_settings_and_mod_settings_do_not_overwrite_one_another() {
         let d = Sample::new("roundtrip");
         let p = d.0.join("config.toml");

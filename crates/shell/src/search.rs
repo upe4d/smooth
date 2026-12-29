@@ -101,6 +101,9 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
         return vec![];
     }
     let mut v = vec![];
+    if let Some(s) = smooth_core::tools::answer(&st.cfg.relab, q) {
+        return vec![hit(&s, q, IconRef::Glyph(g::CALC), tr("Result"), Act::Copy(s.clone()), 1000)];
+    }
     if let Some(x) = calc::eval(q, smooth_platform::util::decimal_comma()) {
         let s = calc::show(x);
         v.push(hit(&s, q, IconRef::Glyph(g::CALC), tr("Result"), Act::Copy(s.replace(' ', "")), 1000));
@@ -109,7 +112,7 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
     if let Some(s) = quickadd::timer(q) {
         v.push(hit(&format!("{} {}", tr("Timer"), smooth_core::i18n::exact(s)), "", IconRef::Glyph(g::TIMER), tr("Command"), Act::Timer(s), 990));
     }
-    if let Some((name, url)) = search::shortcut(q) {
+    if let Some((name, url)) = search::shortcut(q).or_else(|| smooth_core::tools::alias(&st.cfg.relab, q)) {
         v.push(hit(&format!("{}: {}", name, words[1..].join(" ")), "", IconRef::Glyph(g::GLOBE), tr("Web"), Act::Url(url), 950));
     }
     let ranked = |name: &str| search::score(q, name);
@@ -188,6 +191,20 @@ mod tests {
         let mut st = State::new(Default::default(), look);
         st.apps = ["Notepad", "Notion", "Steam", "Calculator"].iter().map(|n| smooth_platform::apps::App { id: n.to_lowercase(), name: n.to_string(), ..Default::default() }).collect();
         st
+    }
+    #[test]
+    fn relab_answers_are_local_and_optional() {
+        let mut st = state();
+        st.cfg.relab.units = true;
+        st.cfg.relab.memo_enabled = true;
+        st.cfg.relab.memo = "план".into();
+        for (q, expected) in [("1 км в м", "1000 м"), ("заметка", "план")] {
+            let hits = results(&st, q);
+            assert_eq!(hits.len(), 1);
+            assert!(matches!(&hits[0].act, Act::Copy(v) if v == expected));
+        }
+        st.cfg.relab.memo_enabled = false;
+        assert!(!results(&st,"memo").iter().any(|h| h.title == "план"));
     }
     #[test]
     fn search_no_longer_substitutes_results() {

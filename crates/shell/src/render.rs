@@ -40,6 +40,13 @@ pub fn run(args: &[String]) -> Result<()> {
         gfx.shared.set_locale(smooth_core::i18n::tag());
         let scale: f32 = val("scale").and_then(|s| s.parse().ok()).unwrap_or(1.0);
         let mut st = demo(!has("light"), val("wall"), val("accent").and_then(Color::parse));
+        if has("tools-on") {
+            st.cfg.relab.memo_enabled = true;
+            st.cfg.relab.aliases_enabled = true;
+            st.cfg.relab.units = true;
+            st.cfg.relab.base_tool = true;
+            st.cfg.relab.palette_tool = true;
+        }
         st.cfg.relab.smart_enabled = has("smart-on");
         if has("custom-colors") {
             let p = st.cfg.relab.appearance.target(None);

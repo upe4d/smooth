@@ -11,6 +11,13 @@ pub const EDITION: &str = "Creative Relab · Mods 1.2.2";
 pub struct Relab {
     #[serde(skip_serializing_if = "Appearance::empty")]
     pub appearance: Appearance,
+    pub units: bool,
+    pub palette_tool: bool,
+    pub base_tool: bool,
+    pub aliases_enabled: bool,
+    pub memo_enabled: bool,
+    pub aliases: String,
+    pub memo: String,
     pub app_priority: bool,
     pub smart_enabled: bool,
     pub smart_auto: bool,
@@ -44,6 +51,13 @@ impl Default for Relab {
     fn default() -> Self {
         Self {
             appearance: Appearance::default(),
+            units: false,
+            palette_tool: false,
+            base_tool: false,
+            aliases_enabled: false,
+            memo_enabled: false,
+            aliases: String::new(),
+            memo: String::new(),
             app_priority: true,
             smart_enabled: false,
             smart_auto: true,
