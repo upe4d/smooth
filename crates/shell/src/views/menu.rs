@@ -110,6 +110,10 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
                 None,
                 i(g::CLOSE, tr("Quit"), Act::Quit),
             ]);
+            if st.cfg.relab.desk_enabled{
+                let pos=v.len()-6;
+                v.insert(pos,i(g::CALC,super::settings::colors::label("Мультитул","Multitool"),Act::OpenDesk));
+            }
             v
         }
         Menu::ColorBlock => std::iter::once(None)
@@ -200,11 +204,15 @@ pub fn draw(ui: &mut Ui, m: &Menu) {
             ui.text(&i.label, r.inset(11.0, 0.0), 13.0, 600, c.text);
             continue;
         }
+        let brand=matches!(i.act,Act::OpenDesk);
         ui.spot(r, &i.label, 11.0, i.act);
         let mut q = r.inset(11.0, 0.0);
         let col = if i.bad { c.bad } else { c.text };
         let place = q.cut_left(16.0);
-        if i.glyph != NONE {
+        if brand {
+            let icon=smooth_compose::Bitmap::new(64,64,include_bytes!("../../res/relab.bgra").to_vec());
+            ui.p.image(&icon,place.center(18.,18.),4.,1.);
+        } else if i.glyph != NONE {
             ui.p.icon(i.glyph, place, 14.0, if i.bad { c.bad } else { c.dim });
         }
         q.cut_left(12.0);

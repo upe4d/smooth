@@ -280,6 +280,34 @@ fn rows(l: &mut List, p: Page) {
         Page::Tools => {
             use colors::label;
             let r = &cfg.relab;
+            l.toggle(label("Отдельное окно Мультитула","Separate Multitool window"), label("Правый клик по панели → Мультитул","Right-click the bar → Multitool"),r.desk_enabled,|c|{
+                let r=&mut c.relab;
+                r.desk_enabled^=true;
+                if r.desk_enabled && !r.desk_initialized{
+                    r.desk_initialized=true;
+                    r.desk_tools=if r.favorites_tools.is_empty(){vec!["unit-converter".into(),"percentage-calculator".into(),"currency-converter".into()]}else{r.favorites_tools.clone()};
+                    r.desk_tools.push("shortener".into());r.desk_tools.push("privatebin".into());
+                }
+            });
+            if r.desk_enabled{
+                l.button(label("Инструменты в окне","Window tools"),label("Выбор ниже не меняет Пуск","These switches do not change Start"),label("Открыть окно","Open window"),Act::OpenDesk);
+                for pair in crate::catalog::window_tools(&st.catalog).chunks(2){
+                    let row=l.a.cut_top(43.);
+                    if l.dry{continue}
+                    for (n,t) in pair.iter().enumerate(){
+                        let w=row.w/2.;
+                        let rect=rect(row.x+n as f32*w,row.y,w,row.h).inset(3.,2.);
+                        let id=t.id.clone();
+                        let name=if id=="reclip"{"Reclip"}else{t.title()};
+                        l.ui.p.fill(rect,10.,l.ui.c.card);
+                        l.ui.text(name,rect.inset(12.,0.).cut_left(w-86.),12.,400,l.ui.c.text);
+                        l.ui.toggle(rect,10.,10.,r.desk_tools.contains(&id),name,Act::Set(Rc::new(move|c|{
+                            let v=&mut c.relab.desk_tools;
+                            if v.contains(&id){v.retain(|s|s!=&id);}else{v.push(id.clone());}
+                        })));
+                    }
+                }
+            }
             let q = st.draft(Field::ToolQuery).trim();
             let result = smooth_core::tools::panel(r, q);
             let choices=smooth_core::tools::alternatives(r,q,smooth_core::i18n::language_code()=="ru").into_iter().take(3).collect::<Vec<_>>().join(" · ");

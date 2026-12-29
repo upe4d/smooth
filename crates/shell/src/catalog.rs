@@ -49,3 +49,12 @@ fn rejects_external_pages() {
     assert_eq!(bundled().len(), 15);
     assert!(parse(&include_str!("catalog.json").replace("/reclip/", "https://example.org/")).is_none());
 }
+
+// Сокращатель имеет собственный API. В список Пуска его не добавляем.
+pub fn window_tools(catalog:&[Tool])->Vec<Tool>{
+    let known=bundled();
+    let mut list:Vec<_>=catalog.iter().filter(|t|known.iter().any(|b|b.id==t.id)).cloned().collect();
+    list.insert(0,Tool{id:"privatebin".into(),ru:"Заметка по ссылке".into(),en:"Share a note".into(),url:"https://tools.crrl.ru/n/".into()});
+    list.insert(0,Tool{id:"shortener".into(),ru:"Сократить ссылку".into(),en:"Shorten a link".into(),url:"https://tools.crrl.ru/shortener/".into()});
+    list
+}

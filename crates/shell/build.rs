@@ -16,6 +16,22 @@ fn main() {
     cmd.args(["smart\\Program.cs", "smart\\Words.cs", "smart\\Field.cs"]);
     let result = cmd.output().unwrap();
     assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stdout));
+    println!("cargo:rerun-if-changed=multitool");
+    let sdk=std::path::Path::new("../../target/webview-sdk");
+    if !sdk.join("WebView2Loader.dll").exists(){
+        let status=std::process::Command::new("powershell.exe").args(["-NoProfile","-File","multitool/prepare.ps1"]).status().unwrap();
+        assert!(status.success(),"Run multitool/prepare.ps1");
+    }
+    for file in ["Microsoft.Web.WebView2.Core.dll","Microsoft.Web.WebView2.WinForms.dll","WebView2Loader.dll","LICENSE.txt","NOTICE.txt"]{
+        std::fs::copy(sdk.join(file),out.join(file)).unwrap();
+    }
+    let output=std::process::Command::new(net.join("csc.exe"))
+        .args(["/nologo","/optimize+","/codepage:65001","/platform:x64","/target:winexe",r"/win32icon:res\app.ico"])
+        .arg(format!("/r:{}",out.join("Microsoft.Web.WebView2.Core.dll").display()))
+        .arg(format!("/r:{}",out.join("Microsoft.Web.WebView2.WinForms.dll").display()))
+        .arg(format!("/out:{}",out.join("CRRL-Multitool.exe").display()))
+        .args([r"/resource:multitool\tools.html,tools",r"/resource:multitool\qrcode.js,qr","/r:System.Net.Http.dll","/r:System.Web.Extensions.dll"]).arg(r"/resource:multitool\note.js,note").arg(r"multitool\Reclip.cs").arg(r"multitool\Desk.cs").output().unwrap();
+    assert!(output.status.success(),"{}",String::from_utf8_lossy(&output.stdout));
     let mut r = winresource::WindowsResource::new();
     r.set_icon("res/app.ico")
         .set_manifest_file("res/smooth.manifest")

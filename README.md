@@ -2,7 +2,24 @@
 
 [Другие программы Creative Relab](https://tools.crrl.ru/software/)
 
-[Скачать мод для Windows x64](https://github.com/upe4d/smooth/releases/tag/relab-0.6.0-mods.1.3.0) · [Инструкция](docs/CREATIVE_RELAB.md) · [English guide](docs/layout-flags-app-priority.md) · [Авторы идей и кода](docs/MOD_CREDITS.md)
+[Скачать мод для Windows x64](https://github.com/upe4d/smooth/releases/tag/relab-0.6.0-mods.1.4.0) · [Инструкция](docs/CREATIVE_RELAB.md) · [English guide](docs/layout-flags-app-priority.md) · [Авторы идей и кода](docs/MOD_CREDITS.md)
+
+## 1.4.0 · Отдельное окно Мультитула / Multitool window
+
+Откройте **Моды → Мультитул**, включите окно и выберите инструменты. Щёлкните правой кнопкой по панели и нажмите **Мультитул** под «Модами». Перетащите окно за заголовок, измените размер или включите «Поверх окон». Избранное в Пуске настраивается отдельно.
+
+**Пример.** Выберите «Конвертер единиц», введите 100, выберите сантиметры и метры. Нажмите «Копировать», чтобы забрать ответ.
+
+![100 сантиметров в метрах](docs/desk-ru.jpg)
+
+**English.** Enable the window under **Mods → Multitool**, pick your tools, then right-click the bar and choose **Multitool**. Use RU or EN to switch languages. Start favourites are independent. The window requires Microsoft Edge WebView2 Runtime.
+
+![Reclip video and audio](docs/desk-reclip.jpg)
+![Share a note with an expiry time](docs/desk-note.jpg)
+
+Reclip, короткие ссылки и заметки по ссылке требуют интернета. Reclip получает адрес видео при нажатии «Скачать». Ссылку на заметку передавайте только тем, кому разрешаете её читать. Курс валют вводится вручную.
+
+Reclip, short links and shared notes require an internet connection. Clicking Download sends the video URL to Reclip. Anyone with a note link can read it. Currency rates are entered manually.
 
 ## 1.3.0 · Мультитул / Multitool
 

@@ -1,0 +1,31 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';connect-src 'self'; script-src 'unsafe-inline';style-src 'unsafe-inline';img-src data: blob:">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#171819;color:#f6f5f3;font:15px/1.5 'Segoe UI',sans-serif;color-scheme:dark}main{max-width:900px;margin:auto;padding:clamp(16px,4vw,48px)}
+h1{font-size:clamp(22px,3vw,32px);letter-spacing:-.6px;margin:6px 0}p,label{color:#c2c3c4}p{margin:0 0 24px}section{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(185px,100%),1fr));gap:16px}
+input,select,textarea,button{font:inherit;border:1px solid #49494b;border-radius:10px;background:#28292b;color:inherit;padding:11px 14px;max-width:100%}input,select,textarea{width:100%;margin-top:7px;color:white}input[type=color]{height:50px;padding:5px}textarea{min-height:180px;resize:vertical}button{cursor:pointer}button:hover{border-color:#ffcd38}button:focus-visible,input:focus,select:focus,textarea:focus{outline:2px solid #ffcd38}article{padding:22px;margin-top:22px;border-radius:16px;background:#232426;border:1px solid #363739}output{display:block;font-size:clamp(21px,3vw,34px);font-weight:600;overflow-wrap:anywhere;white-space:pre-wrap;margin:8px 0 18px}output.long{font:15px/1.6 Consolas,monospace}small{color:#b4b5b6;font-size:14px}#copy{background:#ffcf38;color:#221e14;border:0;font-weight:600}footer{margin-top:24px;display:flex;gap:12px;flex-wrap:wrap}footer button{padding:7px 12px;font-size:14px}img{max-width:100%;display:block}#extra{margin-top:14px}label{min-width:0}#badge{font-size:12px;color:#ffcf38;letter-spacing:1.6px;font-weight:600}
+</style>
+<main><div id="badge">CREATIVE RELAB</div><h1></h1><p></p><section></section><article><small></small><output aria-live="polite"></output><button id="copy"></button></article><div id="extra"></div><footer></footer></main>
+<script>
+const ru=location.search!=='?en',L=(a,b)=>ru?a:b,$=s=>document.querySelector(s),out=$('output'),copy=$('#copy'),fields=$('section');
+document.documentElement.lang=ru?'ru':'en';
+$('h1').textContent=L('Сократить ссылку','Shorten a link');
+$('small').textContent=L('Результат','Result');copy.textContent=L('Копировать','Copy');
+function info(a,b){$('p').textContent=L(a,b)}
+function input(title,value='',type='text'){
+const box=document.createElement('label'),x=document.createElement(type==='area'?'textarea':type==='select'?'select':'input');box.textContent=title;box.append(x);fields.append(box);if(x.tagName==='INPUT')x.type=type;if(type==='select')value.forEach((v,i)=>x.add(new Option(v,i)));else x.value=value;return x}
+const select=(title,values)=>input(title,values,'select'),num=x=>{if(!x.value.trim())throw Error();const v=Number(x.value.replace(',','.'));if(!Number.isFinite(v))throw Error();return v};
+function show(v,ok=true){out.textContent=v;out.className=String(v).length>45?'long':'';copy.hidden=!ok||!String(v);copy.textContent=L('Копировать','Copy')}
+function fmt(n){if(!Number.isFinite(n))throw Error();return n.toLocaleString(ru?'ru-RU':'en-US',{maximumSignificantDigits:12})}
+function button(title,fn){let b=document.createElement('button');b.textContent=title;b.onclick=fn;$('footer').append(b);return b}
+copy.onclick=async()=>{let r=document.createRange();r.selectNodeContents(out);getSelection().removeAllRanges();getSelection().addRange(r);if(document.execCommand('copy'))copy.textContent=L('Скопировано','Copied')};
+let calc=()=>{};
+function update(){try{calc()}catch{show(L('Проверьте введённые данные','Check your input'),false)}}
+fields.oninput=update;
+
+info('После нажатия «Сократить» адрес отправится на tools.crrl.ru. Не вставляйте ссылки для входа.','Click Shorten to send the address to tools.crrl.ru. Do not paste sign-in links.');
+const url=input(L('Длинная ссылка','Long URL'));url.placeholder='https://example.com/';
+const send=button(L('Сократить','Shorten'),()=>{try{let u=new URL(url.value.trim());if(!['http:','https:'].includes(u.protocol)||u.username||u.password)throw Error();send.disabled=true;url.disabled=true;show(L('Создаём ссылку…','Creating link…'),false);fetch('/shortener/api.php',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'omit',body:JSON.stringify({url:u.href})}).then(async res=>{let data=await res.json();if(!res.ok||!data.url)throw Error();show(data.url)}).catch(()=>show(L('Проверьте ссылку и подключение','Check the URL and connection'),false)).finally(()=>{send.disabled=false;url.disabled=false})}catch{show(L('Введите адрес с https://','Enter a URL starting with https://'),false)}});
+$('article').before(send);send.style.marginTop='18px';calc=()=>show(L('Здесь появится короткая ссылка','Your short link will appear here'),false);
+update()
+</script>

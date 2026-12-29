@@ -3,6 +3,7 @@ mod acts;
 mod app;
 mod catalog;
 mod clips;
+mod desk;
 mod drop;
 mod editions;
 mod guard;

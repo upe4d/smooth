@@ -406,7 +406,7 @@ impl App {
         self.open(What::Settings(Page::Tools),None,None);
         self.settle();
         let sheet=self.screen(self.st.monitor)?.surface(Slot::Sheet)?;
-        let toggle=(0..100).filter_map(|i|sheet.page.spot(Place::Body(i))).find(|s|matches!(s.role,crate::ui::Role::Toggle(_)))?.act.clone();
+        let toggle=(0..100).filter_map(|i|sheet.page.spot(Place::Body(i))).find(|s|matches!(s.role,crate::ui::Role::Toggle(_)) && s.label.contains("Reclip"))?.act.clone();
         let before=self.st.cfg.relab.favorites_tools.clone();
         let pending=self.unsaved.config;
         self.act(toggle.clone(),self.keyboard());
@@ -442,6 +442,16 @@ impl App {
         Some(report)
     }
     pub fn main_loop(&mut self) {
+        if self.run.mods && std::env::var_os("SMOOTH_OPEN_MULTITOOL").is_some(){
+            self.open(What::Settings(Page::Tools),None,None);
+            self.settle();
+            if !self.st.cfg.relab.desk_enabled {
+                if let Some(action)=self.screen(self.st.monitor).and_then(|s|s.surface(Slot::Sheet)).and_then(|sheet|(0..100).filter_map(|i|sheet.page.spot(Place::Body(i))).find(|s|matches!(s.role,crate::ui::Role::Toggle(_)))).map(|s|s.act.clone()){
+                    self.act(action,self.keyboard());
+                }
+            }
+            if self.st.cfg.relab.desk_enabled{self.act(Act::OpenDesk,self.keyboard());}
+        }
         if self.run.mods && std::env::var_os("SMOOTH_VERIFY_TOOLS").is_some(){
             let result=self.verify_tools().unwrap_or_else(||"no sheet".into());
             let _=std::fs::write(util::data_dir().join("tools-check.txt"),result);
@@ -2422,6 +2432,9 @@ impl App {
         let now = self.st.cfg.clone();
         if was == now {
             return;
+        }
+        if was.relab.desk_enabled!=now.relab.desk_enabled || was.relab.desk_tools!=now.relab.desk_tools {
+            let _=crate::desk::sync(&self.st);
         }
         self.unsaved.config = true;
         self.after(Tick::Save, 400);

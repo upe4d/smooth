@@ -40,6 +40,10 @@ pub fn run(args: &[String]) -> Result<()> {
         gfx.shared.set_locale(smooth_core::i18n::tag());
         let scale: f32 = val("scale").and_then(|s| s.parse().ok()).unwrap_or(1.0);
         let mut st = demo(!has("light"), val("wall"), val("accent").and_then(Color::parse));
+        if has("desk-on") {
+            st.cfg.relab.desk_enabled=true;
+            st.cfg.relab.desk_tools=st.catalog.iter().take(6).map(|t|t.id.clone()).collect();
+        }
         if has("tools-on") {
             st.cfg.relab.favorites_tools=st.catalog.iter().take(3).map(|t|t.id.clone()).collect();
             st.drafts.insert(Field::ToolQuery, TextBox::new(if has("bad-area") {"100 кв м в см"} else if has("en") {"100 m² to cm²"} else {"100 кв м в кв см"}));

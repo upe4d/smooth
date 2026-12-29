@@ -4,13 +4,16 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 /// Маркируем сборку отдельно от базовой версии Smooth.
-pub const EDITION: &str = "Creative Relab · Mods 1.3.0";
+pub const EDITION: &str = "Creative Relab · Mods 1.4.0";
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Relab {
     #[serde(skip_serializing_if = "Appearance::empty")]
     pub appearance: Appearance,
+    pub desk_enabled: bool,
+    pub desk_tools: Vec<String>,
+    pub desk_initialized: bool,
     pub favorites_tools: Vec<String>,
     pub pin_settings: bool,
     pub units: bool,
@@ -53,6 +56,9 @@ impl Default for Relab {
     fn default() -> Self {
         Self {
             appearance: Appearance::default(),
+            desk_enabled:false,
+            desk_tools:vec![],
+            desk_initialized:false,
             favorites_tools: vec![],
             pin_settings: false,
             units: false,

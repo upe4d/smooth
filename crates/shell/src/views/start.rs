@@ -61,7 +61,11 @@ pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
 pub fn draw(ui: &mut Ui) {
     let (st, c) = (ui.st, ui.c);
     let mut a = ui.p.area().inset(PAD, PAD);
-    ui.field(a.cut_top(48.0), Field::Search, tr("Search apps, files and the web"), Some(g::SEARCH), 15.0);
+    let mut search_row=a.cut_top(48.);
+    if st.cfg.relab.desk_enabled && !searching(st){
+        ui.button(search_row.cut_right(148.).inset(5.,3.),Some(g::CALC),super::settings::colors::label("Мультитул","Multitool"),Kind::Normal,Act::OpenDesk);
+    }
+    ui.field(search_row, Field::Search, tr("Search apps, files and the web"), Some(g::SEARCH), 15.0);
     a.cut_top(12.0);
     if searching(st) {
         return results(ui, a);

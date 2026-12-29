@@ -173,6 +173,7 @@ pub enum Claude {
 /// What happens when something is clicked.
 #[derive(Clone)]
 pub enum Act {
+    OpenDesk,
     MoveSheet,
     MinSheet,
     None,

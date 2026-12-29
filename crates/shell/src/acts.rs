@@ -61,6 +61,10 @@ impl App {
                     self.open(w, Some(at.monitor), from)
                 }
             }
+            Act::OpenDesk => {
+                if matches!(self.panel(), Some(What::Settings(_))){self.fold_settings(false);} else { self.close(false); }
+                if crate::desk::launch(&self.st).is_err(){self.say("CRRL Multitool",tr("That did not work"));}
+            }
             Act::MoveSheet => {}
             Act::MinSheet => self.fold_settings(true),
             Act::Close => self.close(true),
